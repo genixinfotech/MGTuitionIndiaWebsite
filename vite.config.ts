@@ -10,9 +10,18 @@ import { createUsersMiddleware } from './server/users.mjs'
 import { createPaymentsMiddleware } from './server/payments.mjs'
 import { createPublicConfigMiddleware } from './server/public-config.mjs'
 
+const dotenvState = ((globalThis as typeof globalThis & {
+  __MG_DOTENV_STATE__?: { shellEnvKeys: Set<string>; dotenvKeys: Set<string> }
+}).__MG_DOTENV_STATE__ ??= {
+  shellEnvKeys: new Set(Object.keys(process.env)),
+  dotenvKeys: new Set<string>(),
+})
+
 function applyDotEnv(dir: string) {
   const file = path.join(dir, '.env')
   if (!fs.existsSync(file)) return
+
+  const nextKeys = new Set<string>()
   for (const raw of fs.readFileSync(file, 'utf8').split('\n')) {
     const line = raw.trim()
     if (!line || line.startsWith('#')) continue
@@ -26,7 +35,19 @@ function applyDotEnv(dir: string) {
     ) {
       value = value.slice(1, -1)
     }
-    if (process.env[key] === undefined) process.env[key] = value
+    nextKeys.add(key)
+    // Keep real shell variables, but refresh values that came from .env.
+    if (!dotenvState.shellEnvKeys.has(key)) {
+      process.env[key] = value
+      dotenvState.dotenvKeys.add(key)
+    }
+  }
+
+  for (const key of [...dotenvState.dotenvKeys]) {
+    if (!nextKeys.has(key) && !dotenvState.shellEnvKeys.has(key)) {
+      delete process.env[key]
+      dotenvState.dotenvKeys.delete(key)
+    }
   }
 }
 

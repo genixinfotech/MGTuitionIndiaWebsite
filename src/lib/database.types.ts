@@ -17,6 +17,8 @@ export type Profile = {
 export type Enquiry = {
   id: number
   user_id: string | null
+  user_full_name?: string
+  user_email?: string
   kind: EnquiryKind
   name: string
   email: string
@@ -29,7 +31,11 @@ export type Enquiry = {
 export type Student = {
   id: number
   parent_id: string
+  parent_full_name?: string
+  parent_email?: string
   user_id: string | null
+  user_full_name?: string
+  user_email?: string
   email: string | null
   full_name: string
   city: string | null
@@ -45,9 +51,15 @@ export type AssessmentRequest = {
   id: number
   student_id: number
   parent_id: string
+  parent_full_name?: string
+  parent_email?: string
   requested_by: string
+  requested_by_full_name?: string
+  requested_by_email?: string
   subject: string
   assigned_expert_id: string | null
+  assigned_expert_full_name?: string
+  assigned_expert_email?: string
   status: AssessmentStatus
   preferred_date: string | null
   preferred_time: string | null
@@ -91,6 +103,8 @@ export type Admission = {
   id: number
   student_id: number
   parent_id: string
+  parent_full_name?: string
+  parent_email?: string
   amount: number
   status: AdmissionStatus
   subjects: string[]
@@ -106,6 +120,8 @@ export type AppSettings = {
   payment_model: 'one_time' | 'subscription'
   updated_at: string
   updated_by: string | null
+  updated_by_full_name?: string
+  updated_by_email?: string
 }
 
 export type TuitionPaymentProvider = 'stripe' | 'razorpay' | 'manual'
@@ -115,6 +131,8 @@ export type TuitionPayment = {
   id: number
   student_id: number
   parent_id: string
+  parent_full_name?: string
+  parent_email?: string
   provider: TuitionPaymentProvider
   status: TuitionPaymentStatus
   amount: number
@@ -156,6 +174,8 @@ export type WebAssessmentRequest = {
   subject: string
   status: AssessmentStatus
   assigned_expert_id: string | null
+  assigned_expert_full_name?: string
+  assigned_expert_email?: string
   notes: string | null
   referral: string | null
   created_at: string
@@ -168,12 +188,16 @@ export type StudentWithParent = Student & {
 
 export type Parent = {
   id: string
+  full_name?: string
+  email?: string
   created_at: string
   updated_at: string
 }
 
 export type Tutor = {
   id: string
+  full_name?: string
+  email?: string
   timezone: string
   created_at: string
   updated_at: string
@@ -182,6 +206,8 @@ export type Tutor = {
 export type SystemUser = {
   id: string
   role: string
+  full_name?: string
+  email?: string
   created_at: string
   updated_at: string
 }
@@ -200,7 +226,11 @@ export type Batch = {
   start_time: string
   end_time: string
   quality_manager_id: string
+  quality_manager_full_name?: string
+  quality_manager_email?: string
   tutor_id: string
+  tutor_full_name?: string
+  tutor_email?: string
   min_students: number
   max_students: number
   meeting_link: string | null
@@ -270,6 +300,8 @@ export type SyllabusGradeSubject = {
 export type TutorScheduleSlot = {
   id: number
   tutor_id: string
+  full_name?: string
+  email?: string
   day_of_week: number
   start_time: string
   end_time: string
@@ -281,6 +313,8 @@ export type TutorVerificationStatus = 'pending' | 'verified' | 'rejected'
 
 export type TutorBankDetails = {
   tutor_id: string
+  full_name?: string
+  email?: string
   bank_name: string | null
   account_holder_name: string | null
   account_number: string | null
@@ -293,6 +327,8 @@ export type TutorBankDetails = {
 
 export type TutorPanDetails = {
   tutor_id: string
+  full_name?: string
+  email?: string
   name_on_pan: string | null
   date_of_birth: string | null
   pan_number: string | null
@@ -304,6 +340,8 @@ export type TutorPanDetails = {
 export type TutorSpecialization = {
   id: number
   tutor_id: string
+  full_name?: string
+  email?: string
   subject: string
   grade_range: string
   sort_order: number
@@ -314,6 +352,8 @@ export type TutorSpecialization = {
 export type TutorTeachingExperience = {
   id: number
   tutor_id: string
+  full_name?: string
+  email?: string
   organization: string
   role_title: string
   start_date: string | null
@@ -326,6 +366,8 @@ export type TutorTeachingExperience = {
 export type TutorQualification = {
   id: number
   tutor_id: string
+  full_name?: string
+  email?: string
   degree_title: string
   institution: string
   year_from: number | null

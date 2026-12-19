@@ -1,4 +1,4 @@
-import { Layers, type LucideIcon } from 'lucide-react'
+import { CalendarDays, Layers, type LucideIcon } from 'lucide-react'
 
 export type OperationsModule = {
   id: string
@@ -15,6 +15,13 @@ export const operationsModules: OperationsModule[] = [
     path: '/oneview/operations/batches',
     description: 'Prepare batches, view tutors, and allocate enrolled students.',
     icon: Layers,
+  },
+  {
+    id: 'operations-sessions',
+    label: 'Sessions',
+    path: '/oneview/operations/sessions',
+    description: 'Create class sessions and review today’s, upcoming, and past classes.',
+    icon: CalendarDays,
   },
 ]
 

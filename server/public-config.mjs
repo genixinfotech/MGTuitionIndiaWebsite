@@ -29,7 +29,7 @@ export function createPublicConfigMiddleware(env) {
       res.end('Method not allowed')
       return
     }
-    const config = readPublicConfig(env)
+    const config = readPublicConfig({ ...env, ...process.env })
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
     res.setHeader('Cache-Control', 'no-store')
     if (req.method === 'HEAD') {

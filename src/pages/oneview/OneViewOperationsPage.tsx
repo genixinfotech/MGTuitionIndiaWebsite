@@ -11,7 +11,7 @@ export function OneViewOperationsPage() {
       <div className="rounded-2xl border border-charcoal/[0.06] bg-white px-6 py-8 md:px-8">
         <p className="max-w-2xl text-sm leading-relaxed text-charcoal/55">
           The operations hub for running tuition day-to-day — prepare batches, assign tutors at
-          creation, and allocate students from each batch accordion.
+          creation, allocate students, and create class sessions.
         </p>
       </div>
 

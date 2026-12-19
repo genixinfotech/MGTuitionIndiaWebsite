@@ -45,6 +45,7 @@ import { OneViewSettingsPage } from '@/pages/oneview/OneViewSettingsPage'
 import { OneViewUsersPage } from '@/pages/oneview/OneViewUsersPage'
 import { OneViewOperationsPage } from '@/pages/oneview/OneViewOperationsPage'
 import { OneViewOperationsBatchesPage } from '@/pages/oneview/OneViewOperationsBatchesPage'
+import { OneViewOperationsSessionsPage } from '@/pages/oneview/OneViewOperationsSessionsPage'
 
 export default function App() {
   useEffect(() => {
@@ -106,6 +107,7 @@ export default function App() {
               <Route index element={<OneViewOverviewPage />} />
               <Route path="operations" element={<OneViewOperationsPage />} />
               <Route path="operations/batches" element={<OneViewOperationsBatchesPage />} />
+              <Route path="operations/sessions" element={<OneViewOperationsSessionsPage />} />
               <Route path="users" element={<OneViewUsersPage />} />
               <Route path="students" element={<OneViewStudentsPage />} />
               <Route path="parents" element={<OneViewParentsPage />} />
