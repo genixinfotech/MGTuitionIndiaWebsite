@@ -23,6 +23,8 @@ export type Batch = {
   student_counsellor_full_name?: string
   student_counsellor_email?: string
   tutor_id: string
+  tutor_full_name?: string
+  tutor_email?: string
   min_students: number
   max_students: number
   meeting_link: string | null

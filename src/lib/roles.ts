@@ -78,6 +78,11 @@ export function canManageTutorSchedule(role?: string | null) {
   return dashed === 'admin' || dashed === 'superadmin'
 }
 
+export function canManageOperations(role?: string | null) {
+  const dashed = dashedRole(role)
+  return dashed === 'admin' || dashed === 'superadmin'
+}
+
 export function isDashboardRole(role?: string | null) {
   return isInternalRole(role)
 }

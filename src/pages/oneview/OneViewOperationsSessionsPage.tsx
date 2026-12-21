@@ -4,7 +4,10 @@ import { OneViewListToolbar } from '@/components/oneview/OneViewListToolbar'
 import { OneViewPageHeader } from '@/components/oneview/OneViewPageHeader'
 import { OneViewPagination } from '@/components/oneview/OneViewPagination'
 import { usePagination } from '@/hooks/usePagination'
+import { useAuth } from '@/context/AuthContext'
+import { listBatches } from '@/lib/batches'
 import { matchesLetterFilter, type LetterFilter } from '@/lib/oneview-filters'
+import { isStudentConsultantRole } from '@/lib/roles'
 import {
   dateKey,
   listSessionOccurrences,
@@ -43,6 +46,8 @@ function staffLabel(profile: { full_name: string | null; email: string } | undef
 }
 
 export function OneViewOperationsSessionsPage() {
+  const { user } = useAuth()
+  const counsellorScoped = isStudentConsultantRole(user?.role)
   const [sessions, setSessions] = useState<SessionOccurrence[]>([])
   const [tutorLabels, setTutorLabels] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
@@ -59,9 +64,20 @@ export function OneViewOperationsSessionsPage() {
       setLoading(true)
       setError('')
       try {
-        const [rows, tutors] = await Promise.all([listSessionOccurrences(), listTutors()])
+        const [rows, tutors, batchRows] = await Promise.all([
+          listSessionOccurrences(),
+          listTutors(),
+          counsellorScoped ? listBatches() : Promise.resolve([]),
+        ])
         if (cancelled) return
-        setSessions(rows)
+        const assignedBatchIds = new Set(
+          batchRows
+            .filter((batch) => batch.student_counsellor_id === user?.id)
+            .map((batch) => batch.id),
+        )
+        setSessions(
+          counsellorScoped ? rows.filter((row) => assignedBatchIds.has(row.batchId)) : rows,
+        )
         setTutorLabels(
           Object.fromEntries(tutors.map((tutor) => [tutor.id, staffLabel(tutor)])),
         )
@@ -78,7 +94,7 @@ export function OneViewOperationsSessionsPage() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [counsellorScoped, user?.id])
 
   const today = dateKey(new Date())
 

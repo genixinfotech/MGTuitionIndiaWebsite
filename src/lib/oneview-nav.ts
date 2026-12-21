@@ -49,7 +49,7 @@ export const oneViewNavItems: OneViewNavItem[] = [
     label: 'Operations',
     path: '/oneview/operations',
     icon: Workflow,
-    roles: ['superadmin'],
+    roles: ['superadmin', 'admin', 'student-consultant'],
     children: operationsModuleChildren,
   },
   {

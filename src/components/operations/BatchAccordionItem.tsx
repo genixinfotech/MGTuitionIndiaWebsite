@@ -33,6 +33,7 @@ type BatchAccordionItemProps = {
   onEdit: () => void
   assigning: boolean
   removingId: number | null
+  canManage?: boolean
 }
 
 export function BatchAccordionItem({
@@ -48,6 +49,7 @@ export function BatchAccordionItem({
   onEdit,
   assigning,
   removingId,
+  canManage = true,
 }: BatchAccordionItemProps) {
   const atCapacity = students.length >= batch.max_students
   const schedule = formatBatchSchedule({
@@ -100,16 +102,18 @@ export function BatchAccordionItem({
 
       {isOpen ? (
         <div className="border-t border-charcoal/[0.06] bg-[#faf7f7]/60 px-4 py-5 sm:px-5">
-          <div className="mb-4 flex justify-end">
-            <button
-              type="button"
-              onClick={onEdit}
-              className="inline-flex items-center gap-2 rounded-full border border-charcoal/10 bg-white px-3.5 py-2 text-sm font-semibold text-charcoal transition-colors hover:border-crimson/30 hover:text-crimson"
-            >
-              <Pencil className="h-4 w-4" />
-              Edit batch
-            </button>
-          </div>
+          {canManage ? (
+            <div className="mb-4 flex justify-end">
+              <button
+                type="button"
+                onClick={onEdit}
+                className="inline-flex items-center gap-2 rounded-full border border-charcoal/10 bg-white px-3.5 py-2 text-sm font-semibold text-charcoal transition-colors hover:border-crimson/30 hover:text-crimson"
+              >
+                <Pencil className="h-4 w-4" />
+                Edit batch
+              </button>
+            </div>
+          ) : null}
 
           <div className="grid gap-5 lg:grid-cols-2">
             <div className="rounded-xl border border-charcoal/[0.06] bg-white p-4">
@@ -118,12 +122,14 @@ export function BatchAccordionItem({
                 Tutor
               </div>
               <p className="mt-2 font-semibold text-charcoal">{batch.tutorLabel}</p>
-              <Link
-                to={`/oneview/tutors/${batch.tutorId}`}
-                className="mt-2 inline-flex text-sm font-semibold text-crimson hover:text-crimson-dark"
-              >
-                View tutor profile
-              </Link>
+              {canManage ? (
+                <Link
+                  to={`/oneview/tutors/${batch.tutorId}`}
+                  className="mt-2 inline-flex text-sm font-semibold text-crimson hover:text-crimson-dark"
+                >
+                  View tutor profile
+                </Link>
+              ) : null}
               <p className="mt-4 text-xs text-charcoal/45">
                 Student counsellor:{' '}
                 <span className="font-medium text-charcoal/70">{batch.counsellorLabel}</span>
@@ -139,7 +145,7 @@ export function BatchAccordionItem({
                   <UserRound className="h-4 w-4 text-crimson" />
                   Allocated students
                 </div>
-                {!atCapacity ? (
+                {canManage && !atCapacity ? (
                   <div className="flex min-w-0 items-center gap-2">
                     <select
                       value={assignStudentId}
@@ -164,9 +170,9 @@ export function BatchAccordionItem({
                       {assigning ? 'Adding…' : 'Add'}
                     </button>
                   </div>
-                ) : (
+                ) : atCapacity ? (
                   <span className="text-xs font-medium text-charcoal/45">Batch is full</span>
-                )}
+                ) : null}
               </div>
 
               {students.length === 0 ? (
@@ -186,19 +192,21 @@ export function BatchAccordionItem({
                           {row.student?.email || 'No login email'}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        disabled={removingId === row.id}
-                        onClick={() => onRemove(row.id)}
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-charcoal/40 transition-colors hover:bg-crimson/10 hover:text-crimson disabled:opacity-40"
-                        aria-label={`Remove ${row.student?.full_name || 'student'}`}
-                      >
-                        {removingId === row.id ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Trash2 className="h-4 w-4" />
-                        )}
-                      </button>
+                      {canManage ? (
+                        <button
+                          type="button"
+                          disabled={removingId === row.id}
+                          onClick={() => onRemove(row.id)}
+                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-charcoal/40 transition-colors hover:bg-crimson/10 hover:text-crimson disabled:opacity-40"
+                          aria-label={`Remove ${row.student?.full_name || 'student'}`}
+                        >
+                          {removingId === row.id ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-4 w-4" />
+                          )}
+                        </button>
+                      ) : null}
                     </li>
                   ))}
                 </ul>

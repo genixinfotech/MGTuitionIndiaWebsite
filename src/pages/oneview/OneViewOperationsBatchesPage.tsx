@@ -8,6 +8,7 @@ import { OneViewListToolbar } from '@/components/oneview/OneViewListToolbar'
 import { OneViewPageHeader } from '@/components/oneview/OneViewPageHeader'
 import { OneViewPagination } from '@/components/oneview/OneViewPagination'
 import { usePagination } from '@/hooks/usePagination'
+import { useAuth } from '@/context/AuthContext'
 import {
   assignStudentToBatch,
   listAllBatchStudents,
@@ -18,6 +19,7 @@ import {
   type BatchStudentRow,
 } from '@/lib/batches'
 import { matchesLetterFilter, type LetterFilter } from '@/lib/oneview-filters'
+import { canManageOperations, isStudentConsultantRole } from '@/lib/roles'
 import { listStudentCounsellors } from '@/lib/staff'
 import { listStudents } from '@/lib/students'
 import { listTutors } from '@/lib/tutors'
@@ -35,6 +37,9 @@ function staffLabel(profile: { full_name: string | null; email: string } | null 
 }
 
 export function OneViewOperationsBatchesPage() {
+  const { user } = useAuth()
+  const canManage = canManageOperations(user?.role)
+  const counsellorScoped = isStudentConsultantRole(user?.role)
   const [batches, setBatches] = useState<BatchRow[]>([])
   const [batchStudents, setBatchStudents] = useState<BatchStudentRow[]>([])
   const [students, setStudents] = useState<Student[]>([])
@@ -103,8 +108,12 @@ export function OneViewOperationsBatchesPage() {
           addSubject(row.student_id as number, String(row.subject ?? ''))
         }
 
+        const visibleBatches = counsellorScoped
+          ? batchRows.filter((row) => row.student_counsellor_id === user?.id)
+          : batchRows
+
         setBatches(
-          batchRows.map((row) => ({
+          visibleBatches.map((row) => ({
             ...row,
             counsellorLabel: staffLabel(
               counsellorById.get(row.student_counsellor_id) ??
@@ -112,7 +121,12 @@ export function OneViewOperationsBatchesPage() {
                   ? { full_name: row.student_counsellor_full_name, email: row.student_counsellor_email || '' }
                   : null),
             ),
-            tutorLabel: staffLabel(tutorById.get(row.tutor_id)),
+            tutorLabel: staffLabel(
+              tutorById.get(row.tutor_id) ??
+                (row.tutor_full_name
+                  ? { full_name: row.tutor_full_name, email: row.tutor_email || '' }
+                  : null),
+            ),
           })),
         )
         setBatchStudents(assignmentRows)
@@ -131,7 +145,7 @@ export function OneViewOperationsBatchesPage() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [counsellorScoped, user?.id])
 
   const studentsByBatch = useMemo(() => {
     const map = new Map<number, BatchStudentRow[]>()
@@ -287,14 +301,16 @@ export function OneViewOperationsBatchesPage() {
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-5">
       <OneViewPageHeader title="Batches" icon={Layers}>
-        <button
-          type="button"
-          onClick={() => setCreateOpen(true)}
-          className="inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-[#1a1214] via-[#241418] to-[#2d1a1c] px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-95"
-        >
-          <Plus className="h-4 w-4" />
-          Create batch
-        </button>
+        {canManage ? (
+          <button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            className="inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-[#1a1214] via-[#241418] to-[#2d1a1c] px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-95"
+          >
+            <Plus className="h-4 w-4" />
+            Create batch
+          </button>
+        ) : null}
       </OneViewPageHeader>
 
       <OneViewListToolbar
@@ -346,10 +362,12 @@ export function OneViewOperationsBatchesPage() {
         <div className="rounded-2xl border border-charcoal/[0.06] bg-white px-6 py-16 text-center">
           <p className="text-sm text-charcoal/50">
             {batches.length === 0
-              ? 'No batches yet. Create the first batch to get started.'
+              ? counsellorScoped
+                ? 'No batches allocated to you yet.'
+                : 'No batches yet. Create the first batch to get started.'
               : 'No batches match your search.'}
           </p>
-          {batches.length === 0 ? (
+          {canManage && batches.length === 0 ? (
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
@@ -399,6 +417,7 @@ export function OneViewOperationsBatchesPage() {
                 onEdit={() => setEditBatch(batch)}
                 assigning={assigningBatchId === batch.id}
                 removingId={removingId}
+                canManage={canManage}
               />
             )
           })}
@@ -423,44 +442,48 @@ export function OneViewOperationsBatchesPage() {
         Back to Operations
       </Link>
 
-      <CreateBatchFlyout
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        onCreated={(batch) => {
-          void Promise.all([listStudentCounsellors(), listTutors()])
-            .then(([counsellors, tutors]) => handleCreated(batch, counsellors, tutors))
-            .catch(() =>
-              setBatches((rows) => [
-                {
-                  ...batch,
-                  counsellorLabel: '—',
-                  tutorLabel: '—',
-                },
-                ...rows,
-              ]),
-            )
-        }}
-      />
+      {canManage ? (
+        <>
+          <CreateBatchFlyout
+            open={createOpen}
+            onClose={() => setCreateOpen(false)}
+            onCreated={(batch) => {
+              void Promise.all([listStudentCounsellors(), listTutors()])
+                .then(([counsellors, tutors]) => handleCreated(batch, counsellors, tutors))
+                .catch(() =>
+                  setBatches((rows) => [
+                    {
+                      ...batch,
+                      counsellorLabel: '—',
+                      tutorLabel: '—',
+                    },
+                    ...rows,
+                  ]),
+                )
+            }}
+          />
 
-      <EditBatchFlyout
-        open={editBatch !== null}
-        batch={editBatch}
-        allocatedCount={editBatch ? (studentsByBatch.get(editBatch.id) ?? []).length : 0}
-        onClose={() => setEditBatch(null)}
-        onUpdated={(batch) => {
-          void Promise.all([listStudentCounsellors(), listTutors()])
-            .then(([counsellors, tutors]) => handleUpdated(batch, counsellors, tutors))
-            .catch(() =>
-              setBatches((rows) =>
-                rows.map((row) =>
-                  row.id === batch.id
-                    ? { ...batch, counsellorLabel: '—', tutorLabel: '—' }
-                    : row,
-                ),
-              ),
-            )
-        }}
-      />
+          <EditBatchFlyout
+            open={editBatch !== null}
+            batch={editBatch}
+            allocatedCount={editBatch ? (studentsByBatch.get(editBatch.id) ?? []).length : 0}
+            onClose={() => setEditBatch(null)}
+            onUpdated={(batch) => {
+              void Promise.all([listStudentCounsellors(), listTutors()])
+                .then(([counsellors, tutors]) => handleUpdated(batch, counsellors, tutors))
+                .catch(() =>
+                  setBatches((rows) =>
+                    rows.map((row) =>
+                      row.id === batch.id
+                        ? { ...batch, counsellorLabel: '—', tutorLabel: '—' }
+                        : row,
+                    ),
+                  ),
+                )
+            }}
+          />
+        </>
+      ) : null}
     </div>
   )
 }
