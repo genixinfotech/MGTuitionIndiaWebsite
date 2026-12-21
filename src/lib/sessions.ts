@@ -6,7 +6,7 @@ import { getSupabase } from '@/lib/supabase'
 import { sessionsPerMonthForGrade } from '@/lib/tuition-plans'
 
 const weekdayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const GENERATION_WEEK_CAP = 52
+export const SESSION_GENERATION_DAYS = 90
 
 export type SessionDateSlot = {
   sessionDate: string
@@ -45,12 +45,6 @@ export function dateKey(date: Date) {
   return `${year}-${month}-${day}`
 }
 
-export function classTimeToInputValue(time: string) {
-  const parsed = parseClassTime(time, '2000-01-01')
-  if (Number.isNaN(parsed.getTime())) return '16:00'
-  return `${String(parsed.getHours()).padStart(2, '0')}:${String(parsed.getMinutes()).padStart(2, '0')}`
-}
-
 export function paidSessionLimitForStudent(
   admission: Admission | null,
   subject: string,
@@ -64,10 +58,10 @@ export function paidSessionLimitForStudent(
 
 export function buildSessionDateSlots(
   batch: Batch,
-  maxSessions: number,
   fromDate = new Date(),
+  dayCount = SESSION_GENERATION_DAYS,
 ): SessionDateSlot[] {
-  if (maxSessions <= 0) return []
+  if (dayCount <= 0) return []
 
   const batchStart = new Date(`${batch.start_date}T00:00:00`)
   if (Number.isNaN(batchStart.getTime())) return []
@@ -77,7 +71,7 @@ export function buildSessionDateSlots(
   const start = batchStart > floor ? batchStart : floor
 
   const windowEnd = new Date(start)
-  windowEnd.setDate(windowEnd.getDate() + GENERATION_WEEK_CAP * 7)
+  windowEnd.setDate(windowEnd.getDate() + dayCount - 1)
   windowEnd.setHours(23, 59, 59, 999)
 
   const daySet = new Set(batch.days_of_week)
@@ -89,14 +83,14 @@ export function buildSessionDateSlots(
     const sessionDate = dateKey(cursor)
     const startAt = parseClassTime(batch.start_time, sessionDate)
     const endAt = parseClassTime(batch.end_time, sessionDate)
+    if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime())) continue
+    if (endAt < fromDate) continue
 
     slots.push({
       sessionDate,
       startsAt: startAt.toISOString(),
       endsAt: endAt.toISOString(),
     })
-
-    if (slots.length >= maxSessions) break
   }
 
   return slots
@@ -110,27 +104,10 @@ export async function refreshSessionStatuses() {
 export async function ensureStudentBatchSessions(input: {
   batch: Batch
   studentId: number
-  admission: Admission | null
-  studentGrade: string | null | undefined
+  admission?: Admission | null
+  studentGrade?: string | null
 }) {
-  const limit = paidSessionLimitForStudent(
-    input.admission,
-    input.batch.subject,
-    input.studentGrade,
-  )
-  if (limit <= 0) return []
-
-  const { count, error: countError } = await getSupabase()
-    .from('sessions')
-    .select('id', { count: 'exact', head: true })
-    .eq('batch_id', input.batch.id)
-    .eq('student_id', input.studentId)
-  if (countError) throw new Error(countError.message || 'Unable to count class sessions.')
-
-  const remaining = limit - (count ?? 0)
-  if (remaining <= 0) return []
-
-  const slots = buildSessionDateSlots(input.batch, remaining, new Date())
+  const slots = buildSessionDateSlots(input.batch, new Date())
   if (slots.length === 0) return []
 
   const rows = slots.map((slot) => ({
@@ -436,67 +413,4 @@ export async function listSessionOccurrences() {
   }
 
   return [...map.values()]
-}
-
-export async function createBatchSessionOccurrence(input: {
-  batchId: number
-  sessionDate: string
-  startTime: string
-  endTime: string
-}) {
-  const sessionDate = input.sessionDate.trim()
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(sessionDate)) {
-    throw new Error('Choose a valid session date.')
-  }
-
-  const startsAt = parseClassTime(input.startTime, sessionDate)
-  const endsAt = parseClassTime(input.endTime, sessionDate)
-  if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
-    throw new Error('Enter valid start and end times.')
-  }
-  if (endsAt <= startsAt) {
-    throw new Error('End time must be after start time.')
-  }
-
-  const { data: batch, error: batchError } = await getSupabase()
-    .from('batches')
-    .select('id, name')
-    .eq('id', input.batchId)
-    .maybeSingle()
-  if (batchError) throw new Error(batchError.message || 'Unable to load this batch.')
-  if (!batch) throw new Error('Choose a batch for this session.')
-
-  const { data: allocations, error: allocationError } = await getSupabase()
-    .from('batch_students')
-    .select('student_id')
-    .eq('batch_id', input.batchId)
-  if (allocationError) {
-    throw new Error(allocationError.message || 'Unable to load students in this batch.')
-  }
-
-  const studentIds = [...new Set((allocations ?? []).map((row) => row.student_id as number))]
-  if (studentIds.length === 0) {
-    throw new Error('Allocate students to this batch before creating a session.')
-  }
-
-  const rows = studentIds.map((studentId) => ({
-    batch_id: input.batchId,
-    student_id: studentId,
-    session_date: sessionDate,
-    starts_at: startsAt.toISOString(),
-    ends_at: endsAt.toISOString(),
-    status: 'scheduled' as const,
-  }))
-
-  const { data, error } = await getSupabase()
-    .from('sessions')
-    .upsert(rows, { onConflict: 'batch_id,student_id,session_date', ignoreDuplicates: true })
-    .select('id')
-
-  if (error) throw new Error(error.message || 'Unable to create this session.')
-  if (!data || data.length === 0) {
-    throw new Error('This batch already has a session on that date.')
-  }
-
-  return data.length
 }

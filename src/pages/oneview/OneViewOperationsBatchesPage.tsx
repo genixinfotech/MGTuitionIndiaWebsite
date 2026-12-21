@@ -18,14 +18,14 @@ import {
   type BatchStudentRow,
 } from '@/lib/batches'
 import { matchesLetterFilter, type LetterFilter } from '@/lib/oneview-filters'
-import { listQualityManagers } from '@/lib/staff'
+import { listStudentCounsellors } from '@/lib/staff'
 import { listStudents } from '@/lib/students'
 import { listTutors } from '@/lib/tutors'
 import { getSupabase } from '@/lib/supabase'
 import type { Profile, Student } from '@/lib/database.types'
 
 type BatchRow = Batch & {
-  qualityManagerLabel: string
+  counsellorLabel: string
   tutorLabel: string
 }
 
@@ -38,7 +38,7 @@ export function OneViewOperationsBatchesPage() {
   const [batches, setBatches] = useState<BatchRow[]>([])
   const [batchStudents, setBatchStudents] = useState<BatchStudentRow[]>([])
   const [students, setStudents] = useState<Student[]>([])
-  const [paidSubjectsByStudent, setPaidSubjectsByStudent] = useState<Map<number, string[]>>(new Map())
+  const [subjectsByStudent, setSubjectsByStudent] = useState<Map<number, string[]>>(new Map())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
@@ -56,38 +56,68 @@ export function OneViewOperationsBatchesPage() {
 
     async function load() {
       try {
-        const [batchRows, qualityManagers, tutors, assignmentRows, studentRows, admissionsResult] =
-          await Promise.all([
-            listBatches(),
-            listQualityManagers(),
-            listTutors(),
-            listAllBatchStudents(),
-            listStudents(),
-            getSupabase().from('admissions').select('student_id, subjects'),
-          ])
+        const [
+          batchRows,
+          counsellors,
+          tutors,
+          assignmentRows,
+          studentRows,
+          admissionsResult,
+          studentSubjectsResult,
+        ] = await Promise.all([
+          listBatches(),
+          listStudentCounsellors(),
+          listTutors(),
+          listAllBatchStudents(),
+          listStudents(),
+          getSupabase().from('admissions').select('student_id, subjects'),
+          getSupabase().from('student_subjects').select('student_id, subject'),
+        ])
         if (cancelled) return
 
         if (admissionsResult.error) {
           throw new Error(admissionsResult.error.message || 'Unable to load admissions.')
         }
+        if (studentSubjectsResult.error) {
+          throw new Error(studentSubjectsResult.error.message || 'Unable to load student subjects.')
+        }
 
-        const qualityManagerById = new Map(qualityManagers.map((manager) => [manager.id, manager]))
+        const counsellorById = new Map(counsellors.map((counsellor) => [counsellor.id, counsellor]))
         const tutorById = new Map(tutors.map((tutor) => [tutor.id, tutor]))
-        const paidMap = new Map<number, string[]>()
+        const subjectMap = new Map<number, string[]>()
+        const addSubject = (studentId: number, subject: string) => {
+          const trimmed = subject.trim()
+          if (!trimmed) return
+          const current = subjectMap.get(studentId) ?? []
+          if (!current.some((item) => item.toLowerCase() === trimmed.toLowerCase())) {
+            current.push(trimmed)
+            subjectMap.set(studentId, current)
+          }
+        }
         for (const row of admissionsResult.data ?? []) {
-          paidMap.set(row.student_id as number, (row.subjects as string[]) ?? [])
+          for (const subject of (row.subjects as string[]) ?? []) {
+            addSubject(row.student_id as number, subject)
+          }
+        }
+        for (const row of studentSubjectsResult.data ?? []) {
+          addSubject(row.student_id as number, String(row.subject ?? ''))
         }
 
         setBatches(
           batchRows.map((row) => ({
             ...row,
-            qualityManagerLabel: staffLabel(qualityManagerById.get(row.quality_manager_id)),
+            counsellorLabel: staffLabel(
+              counsellorById.get(row.student_counsellor_id) ??
+                (row.student_counsellor_full_name
+                  ? { full_name: row.student_counsellor_full_name, email: row.student_counsellor_email || '' }
+                  : null),
+            ),
             tutorLabel: staffLabel(tutorById.get(row.tutor_id)),
           })),
         )
         setBatchStudents(assignmentRows)
         setStudents(studentRows)
-        setPaidSubjectsByStudent(paidMap)
+        setSubjectsByStudent(subjectMap)
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Unable to load batches.')
@@ -128,7 +158,7 @@ export function OneViewOperationsBatchesPage() {
         row.subject,
         row.syllabus,
         row.grade,
-        row.qualityManagerLabel,
+        row.counsellorLabel,
         row.tutorLabel,
         ...allocated,
       ]
@@ -167,14 +197,14 @@ export function OneViewOperationsBatchesPage() {
 
   function eligibleStudentsForBatch(batch: Batch, allocated: BatchStudentRow[]) {
     const assignedIds = new Set(allocated.map((row) => row.student_id))
-    const paidSubjects = (studentId: number) => paidSubjectsByStudent.get(studentId) ?? []
+    const recordedSubjects = (studentId: number) => subjectsByStudent.get(studentId) ?? []
 
     return students
       .filter((student) =>
         studentEligibleForBatch(
           student,
           batch,
-          paidSubjects(student.id),
+          recordedSubjects(student.id),
           allocated.length,
           assignedIds,
         ),
@@ -188,15 +218,15 @@ export function OneViewOperationsBatchesPage() {
 
   function handleCreated(
     batch: Batch,
-    qualityManagers: Array<{ id: string; full_name: string | null; email: string }>,
+    counsellors: Array<{ id: string; full_name: string | null; email: string }>,
     tutors: Profile[],
   ) {
-    const qualityManager = qualityManagers.find((row) => row.id === batch.quality_manager_id)
+    const counsellor = counsellors.find((row) => row.id === batch.student_counsellor_id)
     const tutor = tutors.find((row) => row.id === batch.tutor_id)
     setBatches((rows) => [
       {
         ...batch,
-        qualityManagerLabel: staffLabel(qualityManager ?? null),
+        counsellorLabel: staffLabel(counsellor ?? null),
         tutorLabel: staffLabel(tutor ?? null),
       },
       ...rows,
@@ -206,17 +236,17 @@ export function OneViewOperationsBatchesPage() {
 
   function handleUpdated(
     batch: Batch,
-    qualityManagers: Array<{ id: string; full_name: string | null; email: string }>,
+    counsellors: Array<{ id: string; full_name: string | null; email: string }>,
     tutors: Profile[],
   ) {
-    const qualityManager = qualityManagers.find((row) => row.id === batch.quality_manager_id)
+    const counsellor = counsellors.find((row) => row.id === batch.student_counsellor_id)
     const tutor = tutors.find((row) => row.id === batch.tutor_id)
     setBatches((rows) =>
       rows.map((row) =>
         row.id === batch.id
           ? {
               ...batch,
-              qualityManagerLabel: staffLabel(qualityManager ?? null),
+              counsellorLabel: staffLabel(counsellor ?? null),
               tutorLabel: staffLabel(tutor ?? null),
             }
           : row,
@@ -352,7 +382,7 @@ export function OneViewOperationsBatchesPage() {
                   start_date: batch.start_date,
                   min_students: batch.min_students,
                   max_students: batch.max_students,
-                  qualityManagerLabel: batch.qualityManagerLabel,
+                  counsellorLabel: batch.counsellorLabel,
                   tutorLabel: batch.tutorLabel,
                   tutorId: batch.tutor_id,
                 }}
@@ -397,13 +427,13 @@ export function OneViewOperationsBatchesPage() {
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         onCreated={(batch) => {
-          void Promise.all([listQualityManagers(), listTutors()])
-            .then(([qualityManagers, tutors]) => handleCreated(batch, qualityManagers, tutors))
+          void Promise.all([listStudentCounsellors(), listTutors()])
+            .then(([counsellors, tutors]) => handleCreated(batch, counsellors, tutors))
             .catch(() =>
               setBatches((rows) => [
                 {
                   ...batch,
-                  qualityManagerLabel: '—',
+                  counsellorLabel: '—',
                   tutorLabel: '—',
                 },
                 ...rows,
@@ -418,13 +448,13 @@ export function OneViewOperationsBatchesPage() {
         allocatedCount={editBatch ? (studentsByBatch.get(editBatch.id) ?? []).length : 0}
         onClose={() => setEditBatch(null)}
         onUpdated={(batch) => {
-          void Promise.all([listQualityManagers(), listTutors()])
-            .then(([qualityManagers, tutors]) => handleUpdated(batch, qualityManagers, tutors))
+          void Promise.all([listStudentCounsellors(), listTutors()])
+            .then(([counsellors, tutors]) => handleUpdated(batch, counsellors, tutors))
             .catch(() =>
               setBatches((rows) =>
                 rows.map((row) =>
                   row.id === batch.id
-                    ? { ...batch, qualityManagerLabel: '—', tutorLabel: '—' }
+                    ? { ...batch, counsellorLabel: '—', tutorLabel: '—' }
                     : row,
                 ),
               ),

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CalendarDays, Loader2, Plus } from 'lucide-react'
-import { CreateSessionFlyout } from '@/components/operations/CreateSessionFlyout'
+import { CalendarDays, Loader2 } from 'lucide-react'
 import { OneViewListToolbar } from '@/components/oneview/OneViewListToolbar'
 import { OneViewPageHeader } from '@/components/oneview/OneViewPageHeader'
 import { OneViewPagination } from '@/components/oneview/OneViewPagination'
@@ -52,8 +51,6 @@ export function OneViewOperationsSessionsPage() {
   const [letter, setLetter] = useState<LetterFilter>('all')
   const [sort, setSort] = useState('soonest')
   const [tab, setTab] = useState<SessionTab>('today')
-  const [createOpen, setCreateOpen] = useState(false)
-  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -81,7 +78,7 @@ export function OneViewOperationsSessionsPage() {
     return () => {
       cancelled = true
     }
-  }, [reloadKey])
+  }, [])
 
   const today = dateKey(new Date())
 
@@ -134,16 +131,7 @@ export function OneViewOperationsSessionsPage() {
 
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-5">
-      <OneViewPageHeader title="Sessions" icon={CalendarDays}>
-        <button
-          type="button"
-          onClick={() => setCreateOpen(true)}
-          className="inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-[#1a1214] via-[#241418] to-[#2d1a1c] px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-95"
-        >
-          <Plus className="h-4 w-4" />
-          Create session
-        </button>
-      </OneViewPageHeader>
+      <OneViewPageHeader title="Sessions" icon={CalendarDays} />
 
       <div className="flex flex-wrap gap-2">
         {tabs.map((item) => {
@@ -283,12 +271,6 @@ export function OneViewOperationsSessionsPage() {
           onPageSizeChange={pagination.setPageSize}
         />
       ) : null}
-
-      <CreateSessionFlyout
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        onCreated={() => setReloadKey((value) => value + 1)}
-      />
     </div>
   )
 }

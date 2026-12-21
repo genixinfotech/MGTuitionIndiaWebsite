@@ -31,11 +31,13 @@ function cloneWeeklySchedule(schedule: Record<DayOfWeek, ScheduleSlotDraft[]>) {
 export function EditTutorWorkScheduleFlyout({
   open,
   onClose,
+  tutorId,
   initialSlots,
   onSaved,
 }: {
   open: boolean
   onClose: () => void
+  tutorId: string
   initialSlots: TutorScheduleSlot[]
   onSaved: (rows: TutorScheduleSlot[]) => void
 }) {
@@ -121,7 +123,7 @@ export function EditTutorWorkScheduleFlyout({
 
     setSaving(true)
     try {
-      const rows = await replaceTutorScheduleSlots(flattenWeeklySchedule(schedule))
+      const rows = await replaceTutorScheduleSlots(flattenWeeklySchedule(schedule), tutorId)
       onSaved(rows)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save work schedule.')

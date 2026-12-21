@@ -3,7 +3,7 @@ import {
   deleteFutureScheduledSessions,
   ensureStudentBatchSessions,
 } from '@/lib/sessions'
-import type { Profile, Student, BatchStudent, Admission } from '@/lib/database.types'
+import type { Profile, Student, BatchStudent } from '@/lib/database.types'
 
 export const defaultBatchMinStudents = 6
 export const defaultBatchMaxStudents = 8
@@ -19,7 +19,9 @@ export type Batch = {
   days_of_week: number[]
   start_time: string
   end_time: string
-  quality_manager_id: string
+  student_counsellor_id: string
+  student_counsellor_full_name?: string
+  student_counsellor_email?: string
   tutor_id: string
   min_students: number
   max_students: number
@@ -29,11 +31,11 @@ export type Batch = {
   updated_at: string
 }
 
-export type BatchWithQualityManager = Batch & {
-  quality_manager: Pick<Profile, 'id' | 'full_name' | 'email'> | null
+export type BatchWithStudentCounsellor = Batch & {
+  student_counsellor: Pick<Profile, 'id' | 'full_name' | 'email'> | null
 }
 
-export type BatchWithStaff = BatchWithQualityManager & {
+export type BatchWithStaff = BatchWithStudentCounsellor & {
   tutor: Pick<Profile, 'id' | 'full_name' | 'email'> | null
 }
 
@@ -47,7 +49,7 @@ export type CreateBatchInput = {
   days_of_week: number[]
   start_time: string
   end_time: string
-  quality_manager_id: string
+  student_counsellor_id: string
   tutor_id: string
   min_students: number
   max_students: number
@@ -84,7 +86,7 @@ export async function createBatch(input: CreateBatchInput) {
       days_of_week: input.days_of_week,
       start_time: input.start_time,
       end_time: input.end_time,
-      quality_manager_id: input.quality_manager_id,
+      student_counsellor_id: input.student_counsellor_id,
       tutor_id: input.tutor_id,
       min_students: input.min_students,
       max_students: input.max_students,
@@ -119,7 +121,7 @@ export async function updateBatch(id: number, input: UpdateBatchInput) {
       days_of_week: input.days_of_week,
       start_time: input.start_time,
       end_time: input.end_time,
-      quality_manager_id: input.quality_manager_id,
+      student_counsellor_id: input.student_counsellor_id,
       tutor_id: input.tutor_id,
       min_students: input.min_students,
       max_students: input.max_students,
@@ -194,28 +196,10 @@ export async function assignStudentToBatch(batchId: number, studentId: number) {
     throw new Error(batchError.message || 'Unable to load batch for session creation.')
   }
 
-  const { data: student, error: studentError } = await getSupabase()
-    .from('students')
-    .select('id, grade')
-    .eq('id', studentId)
-    .single()
-
-  if (studentError) {
-    throw new Error(studentError.message || 'Unable to load student for session creation.')
-  }
-
-  const { data: admissionRow } = await getSupabase()
-    .from('admissions')
-    .select('*')
-    .eq('student_id', studentId)
-    .maybeSingle()
-
-  if (batch && student) {
+  if (batch) {
     await ensureStudentBatchSessions({
       batch: batch as Batch,
       studentId,
-      admission: (admissionRow as Admission | null) ?? null,
-      studentGrade: student.grade,
     })
   }
 
@@ -239,16 +223,23 @@ export async function removeStudentFromBatch(batchStudentId: number) {
   }
 }
 
+function normalizeBatchLabel(value: string | null | undefined) {
+  return (value ?? '').trim().toLowerCase()
+}
+
 export function studentEligibleForBatch(
   student: Pick<Student, 'id' | 'grade' | 'board'>,
   batch: Pick<Batch, 'grade' | 'syllabus' | 'subject' | 'max_students'>,
-  paidSubjects: string[],
+  recordedSubjects: string[],
   currentCount: number,
   assignedStudentIds: Set<number>,
 ) {
   if (assignedStudentIds.has(student.id)) return false
   if (currentCount >= batch.max_students) return false
-  if ((student.grade ?? '').trim() !== batch.grade.trim()) return false
-  if ((student.board ?? '').trim() !== batch.syllabus.trim()) return false
-  return paidSubjects.includes(batch.subject)
+  if (normalizeBatchLabel(student.grade) !== normalizeBatchLabel(batch.grade)) return false
+  if (normalizeBatchLabel(student.board) !== normalizeBatchLabel(batch.syllabus)) return false
+
+  const subjects = recordedSubjects.map((subject) => subject.trim()).filter(Boolean)
+  if (subjects.length === 0) return true
+  return subjects.some((subject) => normalizeBatchLabel(subject) === normalizeBatchLabel(batch.subject))
 }

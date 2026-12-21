@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { Navigate } from 'react-router-dom'
 import { Check, CreditCard, Loader2, Pencil, Plus, Repeat, Settings, Shield, Trash2, X } from 'lucide-react'
+import { BatchHeroSettingsSection } from '@/components/oneview/BatchHeroSettingsSection'
 import { OneViewPageHeader } from '@/components/oneview/OneViewPageHeader'
 import { useAuth } from '@/context/AuthContext'
 import { getRegion } from '@/lib/region'
@@ -156,6 +158,10 @@ export function OneViewSettingsPage() {
     }
   }
 
+  if (!isSuperadmin) {
+    return <Navigate to="/oneview" replace />
+  }
+
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-5">
       <OneViewPageHeader title="Settings" icon={Settings} />
@@ -249,6 +255,8 @@ export function OneViewSettingsPage() {
           </div>
         )}
       </section>
+
+      <BatchHeroSettingsSection />
 
       <section className="rounded-2xl border border-charcoal/[0.06] bg-white p-5 shadow-[0_16px_40px_-32px_rgba(45,45,45,0.45)] md:p-6">
         <div className="flex items-start gap-3">

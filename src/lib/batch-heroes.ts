@@ -1,11 +1,22 @@
+import { getSupabase } from '@/lib/supabase'
+import type { BatchHeroRow } from '@/lib/database.types'
+
 export type BatchHero = {
+  id?: number
   name: string
   fullName: string
   field: string
   subjects: string[]
 }
 
-export const batchHeroes: BatchHero[] = [
+export type BatchHeroInput = {
+  name: string
+  fullName: string
+  field: string
+  subjects: string[]
+}
+
+export const defaultBatchHeroes: BatchHero[] = [
   { name: 'Raman', fullName: 'C. V. Raman', field: 'Physics', subjects: ['Physics', 'Science'] },
   { name: 'Chandra', fullName: 'Subrahmanyan Chandrasekhar', field: 'Physics', subjects: ['Physics'] },
   { name: 'Einstein', fullName: 'Albert Einstein', field: 'Physics', subjects: ['Physics', 'Science'] },
@@ -23,9 +34,103 @@ export const batchHeroes: BatchHero[] = [
   { name: 'Tesla', fullName: 'Nikola Tesla', field: 'Physics', subjects: ['Physics'] },
 ]
 
-export function heroesForSubject(subject: string) {
+let catalog: BatchHero[] = defaultBatchHeroes
+
+function mapHeroRow(row: BatchHeroRow): BatchHero {
+  return {
+    id: row.id,
+    name: row.name,
+    fullName: row.full_name,
+    field: row.field,
+    subjects: row.subjects ?? [],
+  }
+}
+
+function normalizeHeroInput(input: BatchHeroInput) {
+  const name = input.name.trim()
+  const fullName = input.fullName.trim()
+  const field = input.field.trim()
+  const subjects = [...new Set(input.subjects.map((subject) => subject.trim()).filter(Boolean))]
+  if (!name) throw new Error('Enter a short hero name, such as Pacioli.')
+  if (!fullName) throw new Error('Enter the hero’s full name.')
+  if (subjects.length === 0) throw new Error('Map this hero to at least one subject.')
+  return { name, fullName, field, subjects }
+}
+
+export function getBatchHeroCatalog() {
+  return catalog
+}
+
+export async function listBatchHeroes() {
+  const { data, error } = await getSupabase()
+    .from('batch_heroes')
+    .select('id, name, full_name, field, subjects, created_at, updated_at')
+    .order('name', { ascending: true })
+
+  if (error) throw new Error(error.message || 'Unable to load batch heroes.')
+
+  catalog = ((data ?? []) as BatchHeroRow[]).map(mapHeroRow)
+  return catalog
+}
+
+export async function createBatchHero(input: BatchHeroInput) {
+  const hero = normalizeHeroInput(input)
+  const { data, error } = await getSupabase()
+    .from('batch_heroes')
+    .insert({
+      name: hero.name,
+      full_name: hero.fullName,
+      field: hero.field,
+      subjects: hero.subjects,
+    })
+    .select('id, name, full_name, field, subjects, created_at, updated_at')
+    .single()
+
+  if (error || !data) {
+    if (/duplicate|unique/i.test(error?.message || '')) {
+      throw new Error('That hero name is already in the catalog.')
+    }
+    throw new Error(error?.message || 'Unable to add this hero.')
+  }
+
+  await listBatchHeroes()
+  return mapHeroRow(data as BatchHeroRow)
+}
+
+export async function updateBatchHero(id: number, input: BatchHeroInput) {
+  const hero = normalizeHeroInput(input)
+  const { data, error } = await getSupabase()
+    .from('batch_heroes')
+    .update({
+      name: hero.name,
+      full_name: hero.fullName,
+      field: hero.field,
+      subjects: hero.subjects,
+    })
+    .eq('id', id)
+    .select('id, name, full_name, field, subjects, created_at, updated_at')
+    .single()
+
+  if (error || !data) {
+    if (/duplicate|unique/i.test(error?.message || '')) {
+      throw new Error('That hero name is already in the catalog.')
+    }
+    throw new Error(error?.message || 'Unable to update this hero.')
+  }
+
+  await listBatchHeroes()
+  return mapHeroRow(data as BatchHeroRow)
+}
+
+export async function deleteBatchHero(id: number) {
+  const { error } = await getSupabase().from('batch_heroes').delete().eq('id', id)
+  if (error) throw new Error(error.message || 'Unable to remove this hero.')
+  await listBatchHeroes()
+}
+
+export function heroesForSubject(subject: string, heroes: BatchHero[] = catalog) {
   const normalized = subject.trim()
-  return batchHeroes.filter((hero) => hero.subjects.includes(normalized))
+  return heroes.filter((hero) => hero.subjects.includes(normalized))
 }
 
 export function suggestHeroForSubject(
@@ -36,14 +141,15 @@ export function suggestHeroForSubject(
     syllabus: string
     startTime: string
   },
+  heroes: BatchHero[] = catalog,
 ) {
-  const heroes = heroesForSubject(subject)
+  const matches = heroesForSubject(subject, heroes)
   if (!preview?.grade || !preview.syllabus || !preview.startTime) {
-    return heroes[0] ?? null
+    return matches[0] ?? null
   }
 
   return (
-    heroes.find(
+    matches.find(
       (hero) =>
         !isBatchDisplayNameUsed(
           formatBatchDisplayName({
@@ -58,17 +164,20 @@ export function suggestHeroForSubject(
   )
 }
 
-export function heroByName(name: string) {
-  return batchHeroes.find((hero) => hero.name.toLowerCase() === name.trim().toLowerCase()) ?? null
+export function heroByName(name: string, heroes: BatchHero[] = catalog) {
+  return heroes.find((hero) => hero.name.toLowerCase() === name.trim().toLowerCase()) ?? null
 }
 
-export function heroNameFromBatch(batch: { name: string; hero_full_name: string }) {
-  const byFullName = batchHeroes.find(
+export function heroNameFromBatch(
+  batch: { name: string; hero_full_name: string },
+  heroes: BatchHero[] = catalog,
+) {
+  const byFullName = heroes.find(
     (hero) => hero.fullName.toLowerCase() === batch.hero_full_name.trim().toLowerCase(),
   )
   if (byFullName) return byFullName.name
 
-  const byNameInTitle = batchHeroes.find((hero) =>
+  const byNameInTitle = heroes.find((hero) =>
     batch.name.toLowerCase().includes(` ${hero.name.toLowerCase()} `),
   )
   if (byNameInTitle) return byNameInTitle.name
@@ -95,6 +204,60 @@ export function gradeNumberFromLabel(grade: string) {
 
 export function formatBatchStartTime(startTime: string) {
   return startTime.replace(/\s+/g, '').toLowerCase()
+}
+
+const batchStartMinutes = 6 * 60
+const batchLastStartMinutes = 22 * 60
+
+export function parseBatchClockMinutes(value: string) {
+  const trimmed = value.trim().toLowerCase()
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})\s*(am|pm)?$/)
+  if (!match) return null
+  let hours = Number(match[1])
+  const minutes = Number(match[2])
+  const meridiem = match[3]
+  if (Number.isNaN(hours) || Number.isNaN(minutes) || minutes > 59) return null
+  if (meridiem) {
+    if (hours < 1 || hours > 12) return null
+    if (meridiem === 'pm' && hours !== 12) hours += 12
+    if (meridiem === 'am' && hours === 12) hours = 0
+  } else if (hours > 23) {
+    return null
+  }
+  return hours * 60 + minutes
+}
+
+export function formatBatchClockTime(totalMinutes: number) {
+  const normalized = ((totalMinutes % (24 * 60)) + 24 * 60) % (24 * 60)
+  const hours24 = Math.floor(normalized / 60)
+  const minutes = normalized % 60
+  const meridiem = hours24 >= 12 ? 'pm' : 'am'
+  const hours12 = hours24 % 12 || 12
+  return `${hours12}:${String(minutes).padStart(2, '0')} ${meridiem}`
+}
+
+export function batchEndTimeFromStart(startTime: string) {
+  const startMinutes = parseBatchClockMinutes(startTime)
+  if (startMinutes == null) return ''
+  return formatBatchClockTime(startMinutes + 60)
+}
+
+export function normalizeBatchClockTime(startTime: string) {
+  const minutes = parseBatchClockMinutes(startTime)
+  return minutes == null ? startTime.trim() : formatBatchClockTime(minutes)
+}
+
+export const batchStartTimeOptions = Array.from(
+  { length: (batchLastStartMinutes - batchStartMinutes) / 30 + 1 },
+  (_, index) => formatBatchClockTime(batchStartMinutes + index * 30),
+)
+
+export function batchStartTimeChoices(currentStart?: string) {
+  const current = currentStart ? normalizeBatchClockTime(currentStart) : ''
+  if (current && !batchStartTimeOptions.includes(current)) {
+    return [current, ...batchStartTimeOptions]
+  }
+  return batchStartTimeOptions
 }
 
 export function formatBatchDisplayName(input: {

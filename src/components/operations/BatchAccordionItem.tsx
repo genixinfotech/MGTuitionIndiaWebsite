@@ -18,7 +18,7 @@ type BatchAccordionItemProps = {
     start_date: string
     min_students: number
     max_students: number
-    qualityManagerLabel: string
+    counsellorLabel: string
     tutorLabel: string
     tutorId: string
   }
@@ -125,7 +125,8 @@ export function BatchAccordionItem({
                 View tutor profile
               </Link>
               <p className="mt-4 text-xs text-charcoal/45">
-                Quality manager: <span className="font-medium text-charcoal/70">{batch.qualityManagerLabel}</span>
+                Student counsellor:{' '}
+                <span className="font-medium text-charcoal/70">{batch.counsellorLabel}</span>
               </p>
               <p className="mt-1 text-xs text-charcoal/45">
                 Capacity: {batch.min_students}–{batch.max_students} students · Hero: {batch.hero_full_name}
@@ -146,7 +147,7 @@ export function BatchAccordionItem({
                       className="input-field max-w-[180px] py-2 text-sm"
                     >
                       <option value="">
-                        {eligibleStudents.length ? 'Add student…' : 'No matches'}
+                        {eligibleStudents.length ? 'Add student…' : 'No eligible students'}
                       </option>
                       {eligibleStudents.map((student) => (
                         <option key={student.id} value={student.id}>

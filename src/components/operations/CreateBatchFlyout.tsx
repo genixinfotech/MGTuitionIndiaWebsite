@@ -17,12 +17,17 @@ import {
 import { FormField, fieldClass } from '@/components/forms/FormField'
 import { useCurriculum, useGradesForSyllabus, useSubjectsForGrade } from '@/hooks/useCurriculum'
 import {
+  batchEndTimeFromStart,
+  batchStartTimeOptions,
   batchWeekdays,
   formatBatchDisplayName,
   heroByName,
   heroesForSubject,
   isBatchDisplayNameUsed,
+  defaultBatchHeroes,
+  listBatchHeroes,
   suggestHeroForSubject,
+  type BatchHero,
 } from '@/lib/batch-heroes'
 import {
   createBatch,
@@ -31,8 +36,7 @@ import {
   listBatchNames,
   type Batch,
 } from '@/lib/batches'
-import { listQualityManagers, type StaffOption } from '@/lib/staff'
-import { classTimings } from '@/lib/tuition-plans'
+import { listStudentCounsellors, type StaffOption } from '@/lib/staff'
 import { listTutors } from '@/lib/tutors'
 import type { Profile } from '@/lib/database.types'
 
@@ -44,10 +48,10 @@ type BatchForm = {
   heroFullName: string
   startDate: string
   daysOfWeek: number[]
-  timingIndex: number
+  startTime: string
   minStudents: number
   maxStudents: number
-  qualityManagerId: string
+  counsellorId: string
   tutorId: string
   meetingLink: string
   notes: string
@@ -61,10 +65,10 @@ const emptyForm: BatchForm = {
   heroFullName: '',
   startDate: '',
   daysOfWeek: [],
-  timingIndex: 0,
+  startTime: '4:00 pm',
   minStudents: defaultBatchMinStudents,
   maxStudents: defaultBatchMaxStudents,
-  qualityManagerId: '',
+  counsellorId: '',
   tutorId: '',
   meetingLink: '',
   notes: '',
@@ -89,7 +93,8 @@ export function CreateBatchFlyout({
 }) {
   const [form, setForm] = useState(emptyForm)
   const [usedNames, setUsedNames] = useState<string[]>([])
-  const [qualityManagers, setQualityManagers] = useState<StaffOption[]>([])
+  const [heroes, setHeroes] = useState<BatchHero[]>([])
+  const [counsellors, setCounsellors] = useState<StaffOption[]>([])
   const [tutors, setTutors] = useState<Profile[]>([])
   const [loadingOptions, setLoadingOptions] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -100,21 +105,21 @@ export function CreateBatchFlyout({
   const { subjects, loading: subjectsLoading } = useSubjectsForGrade(form.grade, form.syllabus)
 
   const subjectHeroes = useMemo(
-    () => (form.subject ? heroesForSubject(form.subject) : []),
-    [form.subject],
+    () => (form.subject ? heroesForSubject(form.subject, heroes) : []),
+    [form.subject, heroes],
   )
 
-  const selectedSlot = classTimings[form.timingIndex] ?? classTimings[0]
+  const selectedEndTime = batchEndTimeFromStart(form.startTime)
 
   const previewBatchName = useMemo(() => {
-    if (!form.grade || !form.syllabus || !form.heroName || !selectedSlot) return ''
+    if (!form.grade || !form.syllabus || !form.heroName || !form.startTime) return ''
     return formatBatchDisplayName({
       grade: form.grade,
       syllabus: form.syllabus,
       heroName: form.heroName,
-      startTime: selectedSlot.start,
+      startTime: form.startTime,
     })
-  }, [form.grade, form.heroName, form.syllabus, selectedSlot])
+  }, [form.grade, form.heroName, form.startTime, form.syllabus])
 
   const previewNameTaken = previewBatchName
     ? isBatchDisplayNameUsed(previewBatchName, usedNames)
@@ -128,12 +133,18 @@ export function CreateBatchFlyout({
 
     let cancelled = false
 
-    void Promise.all([listBatchNames(), listQualityManagers(), listTutors()])
-      .then(([names, managers, tutorRows]) => {
+    void Promise.all([
+      listBatchNames(),
+      listStudentCounsellors(),
+      listTutors(),
+      listBatchHeroes().catch(() => defaultBatchHeroes),
+    ])
+      .then(([names, counsellorRows, tutorRows, heroRows]) => {
         if (cancelled) return
         setUsedNames(names)
-        setQualityManagers(managers)
+        setCounsellors(counsellorRows)
         setTutors(tutorRows)
+        setHeroes(heroRows)
       })
       .catch((err) => {
         if (!cancelled) {
@@ -164,31 +175,36 @@ export function CreateBatchFlyout({
   }, [open, saving, onClose])
 
   useEffect(() => {
-    if (!form.subject || !form.grade || !form.syllabus || !selectedSlot) return
+    if (!form.subject || !form.grade || !form.syllabus || !form.startTime) return
     setForm((current) => {
       if (current.heroName) {
-        const hero = heroByName(current.heroName)
+        const hero = heroByName(current.heroName, heroes)
         if (hero && hero.subjects.includes(form.subject)) {
           const displayName = formatBatchDisplayName({
             grade: form.grade,
             syllabus: form.syllabus,
             heroName: current.heroName,
-            startTime: selectedSlot.start,
+            startTime: form.startTime,
           })
           if (!isBatchDisplayNameUsed(displayName, usedNames)) return current
         }
       }
-      const suggested = suggestHeroForSubject(form.subject, usedNames, {
-        grade: form.grade,
-        syllabus: form.syllabus,
-        startTime: selectedSlot.start,
-      })
+      const suggested = suggestHeroForSubject(
+        form.subject,
+        usedNames,
+        {
+          grade: form.grade,
+          syllabus: form.syllabus,
+          startTime: form.startTime,
+        },
+        heroes,
+      )
       if (!suggested) {
         return { ...current, heroName: '', heroFullName: '' }
       }
       return { ...current, heroName: suggested.name, heroFullName: suggested.fullName }
     })
-  }, [form.subject, form.grade, form.syllabus, selectedSlot, usedNames])
+  }, [form.subject, form.grade, form.syllabus, form.startTime, usedNames, heroes])
 
   function patchForm(patch: Partial<BatchForm>) {
     setForm((current) => {
@@ -228,8 +244,8 @@ export function CreateBatchFlyout({
       setError('Select at least one class day.')
       return
     }
-    if (!form.qualityManagerId) {
-      setError('Assign a quality manager.')
+    if (!form.counsellorId) {
+      setError('Assign a student counsellor.')
       return
     }
     if (!form.tutorId) {
@@ -257,13 +273,12 @@ export function CreateBatchFlyout({
       return
     }
     if (previewNameTaken) {
-      setError(`Batch name "${previewBatchName}" is already in use. Change the hero or time slot.`)
+      setError(`Batch name "${previewBatchName}" is already in use. Change the hero or start time.`)
       return
     }
 
-    const slot = classTimings[form.timingIndex]
-    if (!slot) {
-      setError('Choose a class time slot.')
+    if (!form.startTime || !selectedEndTime) {
+      setError('Choose a start time.')
       return
     }
 
@@ -277,9 +292,9 @@ export function CreateBatchFlyout({
         grade: form.grade.trim(),
         start_date: form.startDate,
         days_of_week: form.daysOfWeek,
-        start_time: slot.start,
-        end_time: slot.end,
-        quality_manager_id: form.qualityManagerId,
+        start_time: form.startTime,
+        end_time: selectedEndTime,
+        student_counsellor_id: form.counsellorId,
         tutor_id: form.tutorId,
         min_students: form.minStudents,
         max_students: form.maxStudents,
@@ -295,7 +310,7 @@ export function CreateBatchFlyout({
     }
   }
 
-  const selectedHero = form.heroName ? heroByName(form.heroName) : null
+  const selectedHero = form.heroName ? heroByName(form.heroName, heroes) : null
 
   return createPortal(
     <AnimatePresence>
@@ -422,18 +437,18 @@ export function CreateBatchFlyout({
                     </p>
                   ) : subjectHeroes.length === 0 ? (
                     <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                      No heroes are mapped to {form.subject}. Add one in the hero catalog first.
+                      No heroes are mapped to {form.subject}. A superadmin can add one in Settings.
                     </p>
                   ) : (
                     <div className="grid gap-2 sm:grid-cols-2">
                       {subjectHeroes.map((hero) => {
                         const displayName =
-                          form.grade && form.syllabus && selectedSlot
+                          form.grade && form.syllabus && form.startTime
                             ? formatBatchDisplayName({
                                 grade: form.grade,
                                 syllabus: form.syllabus,
                                 heroName: hero.name,
-                                startTime: selectedSlot.start,
+                                startTime: form.startTime,
                               })
                             : ''
                         const used = displayName ? isBatchDisplayNameUsed(displayName, usedNames) : false
@@ -480,7 +495,7 @@ export function CreateBatchFlyout({
                   </p>
                   {previewNameTaken ? (
                     <p className="mt-1 text-xs font-medium text-crimson">
-                      This batch name is already in use. Choose another hero or time slot.
+                      This batch name is already in use. Choose another hero or start time.
                     </p>
                   ) : null}
                 </div>
@@ -549,32 +564,39 @@ export function CreateBatchFlyout({
                   </div>
                 </div>
 
-                <FormField label="Class time" icon={Clock}>
-                  <select
-                    required
-                    className={fieldClass(true)}
-                    value={form.timingIndex}
-                    onChange={(event) => patchForm({ timingIndex: Number(event.target.value) })}
-                  >
-                    {classTimings.map((slot, index) => (
-                      <option key={`${slot.start}-${slot.end}`} value={index}>
-                        {slot.start} – {slot.end}
-                      </option>
-                    ))}
-                  </select>
-                </FormField>
+                <div>
+                  <FormField label="Start time" icon={Clock}>
+                    <select
+                      required
+                      className={fieldClass(true)}
+                      value={form.startTime}
+                      onChange={(event) => patchForm({ startTime: event.target.value })}
+                    >
+                      {batchStartTimeOptions.map((startTime) => (
+                        <option key={startTime} value={startTime}>
+                          {startTime}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+                  <p className="mt-1.5 text-xs text-charcoal/45">
+                    Class ends after 1 hour{selectedEndTime ? ` · ${form.startTime} – ${selectedEndTime}` : ''}
+                  </p>
+                </div>
 
-                <FormField label="Quality manager" icon={UserRound}>
+                <FormField label="Student counsellor" icon={UserRound}>
                   <select
                     required
                     className={fieldClass(true)}
-                    value={form.qualityManagerId}
-                    onChange={(event) => patchForm({ qualityManagerId: event.target.value })}
+                    value={form.counsellorId}
+                    onChange={(event) => patchForm({ counsellorId: event.target.value })}
                   >
-                    <option value="">Select quality manager</option>
-                    {qualityManagers.map((manager) => (
-                      <option key={manager.id} value={manager.id}>
-                        {manager.full_name || manager.email}
+                    <option value="">
+                      {counsellors.length ? 'Select student counsellor' : 'No student counsellors yet'}
+                    </option>
+                    {counsellors.map((counsellor) => (
+                      <option key={counsellor.id} value={counsellor.id}>
+                        {counsellor.full_name || counsellor.email}
                       </option>
                     ))}
                   </select>

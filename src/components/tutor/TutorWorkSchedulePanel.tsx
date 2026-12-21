@@ -75,7 +75,7 @@ export function TutorWorkSchedulePanel({
                 <h3 className="text-lg font-bold text-charcoal">Preferred Work Schedule</h3>
               </div>
               <p className="mt-1.5 text-sm text-charcoal/50">
-                Times are in your profile timezone ({timezone}). Slots must be in 0.5 hour increments.
+                Times are in the tutor timezone ({timezone}). Slots must be in 30-minute increments.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {(Object.keys(schedulePeriodLabels) as Array<keyof typeof schedulePeriodLabels>).map(
@@ -180,7 +180,7 @@ export function TutorWorkSchedulePanel({
         {!loading && !hasSlots && !error ? (
           <p className="border-t border-charcoal/[0.06] px-5 py-4 text-sm text-charcoal/45 md:px-6">
             {canEdit
-              ? 'No preferred slots yet. Click Edit to add your weekly availability.'
+              ? 'No preferred slots yet. Click Edit to add weekly availability.'
               : 'No preferred work schedule on file yet.'}
           </p>
         ) : null}
@@ -190,6 +190,7 @@ export function TutorWorkSchedulePanel({
         <EditTutorWorkScheduleFlyout
           open={editOpen}
           onClose={() => setEditOpen(false)}
+          tutorId={tutorId}
           initialSlots={slots}
           onSaved={handleSaved}
         />

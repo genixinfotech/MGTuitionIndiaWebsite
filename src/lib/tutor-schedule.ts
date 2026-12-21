@@ -74,30 +74,31 @@ export function timeToMinutes(value: string) {
   return hours * 60 + minutes
 }
 
+function scheduleMeridiem(value: string) {
+  return timeToMinutes(value) >= 12 * 60 ? 'PM' : 'AM'
+}
+
+function formatScheduleClock(value: string) {
+  const minutes = timeToMinutes(value)
+  const hours24 = Math.floor(minutes / 60)
+  const mins = minutes % 60
+  const hours12 = hours24 % 12 || 12
+  return `${hours12}:${String(mins).padStart(2, '0')}`
+}
+
 export function formatScheduleTime(value: string) {
-  const normalized = normalizeScheduleTime(value)
-  const parsed = new Date(`1970-01-01T${normalized}:00`)
-  if (Number.isNaN(parsed.getTime())) return normalized
-  return parsed.toLocaleTimeString('en-IN', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  })
+  return `${formatScheduleClock(value)} ${scheduleMeridiem(value)}`
 }
 
 export function formatScheduleRange(start: string, end: string) {
-  const startLabel = formatScheduleTime(start)
-  const endLabel = formatScheduleTime(end)
-  const startMeridiem = startLabel.includes('AM') ? 'AM' : 'PM'
-  const endMeridiem = endLabel.includes('AM') ? 'AM' : 'PM'
-  const startCore = startLabel.replace(` ${startMeridiem}`, '')
-  const endCore = endLabel.replace(` ${endMeridiem}`, '')
+  const startMeridiem = scheduleMeridiem(start)
+  const endMeridiem = scheduleMeridiem(end)
 
   if (startMeridiem === endMeridiem) {
-    return `${startCore} – ${endCore} ${endMeridiem}`
+    return `${formatScheduleClock(start)} – ${formatScheduleClock(end)} ${endMeridiem}`
   }
 
-  return `${startLabel} – ${endLabel}`
+  return `${formatScheduleTime(start)} – ${formatScheduleTime(end)}`
 }
 
 export function formatScheduleDuration(start: string, end: string) {
@@ -135,6 +136,13 @@ export function emptyWeeklySchedule(): Record<DayOfWeek, ScheduleSlotDraft[]> {
   }
 }
 
+function snapScheduleTime(value: string) {
+  const minutes = timeToMinutes(value)
+  const snapped = Math.round(minutes / 30) * 30
+  const clamped = Math.min(Math.max(snapped, scheduleStartMinutes), scheduleEndMinutes)
+  return minutesToTimeValue(clamped)
+}
+
 export function weeklyScheduleFromRows(rows: TutorScheduleSlot[]) {
   const schedule = emptyWeeklySchedule()
 
@@ -142,8 +150,8 @@ export function weeklyScheduleFromRows(rows: TutorScheduleSlot[]) {
     const day = row.day_of_week as DayOfWeek
     schedule[day].push({
       day_of_week: day,
-      start_time: normalizeScheduleTime(row.start_time),
-      end_time: normalizeScheduleTime(row.end_time),
+      start_time: snapScheduleTime(row.start_time),
+      end_time: snapScheduleTime(row.end_time),
     })
   }
 
@@ -213,7 +221,7 @@ export async function listTutorScheduleSlots(tutorId: string) {
   return (data ?? []) as TutorScheduleSlot[]
 }
 
-export async function replaceTutorScheduleSlots(slots: ScheduleSlotDraft[]) {
+export async function replaceTutorScheduleSlots(slots: ScheduleSlotDraft[], tutorId?: string) {
   const supabase = getSupabase()
   const {
     data: { user },
@@ -221,17 +229,27 @@ export async function replaceTutorScheduleSlots(slots: ScheduleSlotDraft[]) {
 
   if (!user) throw new Error('Please sign in again to save your schedule.')
 
+  const targetTutorId = tutorId || user.id
+
+  for (const slot of slots) {
+    const start = timeToMinutes(slot.start_time)
+    const end = timeToMinutes(slot.end_time)
+    if (start % 30 !== 0 || end % 30 !== 0) {
+      throw new Error('Slots must use 30-minute increments.')
+    }
+  }
+
   const { error: deleteError } = await supabase
     .from('tutor_schedule_slots')
     .delete()
-    .eq('tutor_id', user.id)
+    .eq('tutor_id', targetTutorId)
 
   if (deleteError) throw new Error(deleteError.message || 'Unable to save work schedule.')
 
   if (slots.length === 0) return [] as TutorScheduleSlot[]
 
   const rows = slots.map((slot) => ({
-    tutor_id: user.id,
+    tutor_id: targetTutorId,
     day_of_week: slot.day_of_week,
     start_time: normalizeScheduleTime(slot.start_time),
     end_time: normalizeScheduleTime(slot.end_time),

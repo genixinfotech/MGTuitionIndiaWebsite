@@ -214,6 +214,16 @@ export type SystemUser = {
 
 export type QualityManager = SystemUser
 
+export type BatchHeroRow = {
+  id: number
+  name: string
+  full_name: string
+  field: string
+  subjects: string[]
+  created_at: string
+  updated_at: string
+}
+
 export type Batch = {
   id: number
   name: string
@@ -225,9 +235,9 @@ export type Batch = {
   days_of_week: number[]
   start_time: string
   end_time: string
-  quality_manager_id: string
-  quality_manager_full_name?: string
-  quality_manager_email?: string
+  student_counsellor_id: string
+  student_counsellor_full_name?: string
+  student_counsellor_email?: string
   tutor_id: string
   tutor_full_name?: string
   tutor_email?: string
@@ -420,6 +430,22 @@ export type Database = {
         }
         Relationships: []
       }
+      batch_heroes: {
+        Row: BatchHeroRow
+        Insert: {
+          name: string
+          full_name: string
+          field?: string
+          subjects: string[]
+        }
+        Update: {
+          name?: string
+          full_name?: string
+          field?: string
+          subjects?: string[]
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           id: number
@@ -525,7 +551,7 @@ export type Database = {
           days_of_week: number[]
           start_time: string
           end_time: string
-          quality_manager_id: string
+          student_counsellor_id: string
           tutor_id: string
           min_students?: number
           max_students?: number
@@ -542,7 +568,7 @@ export type Database = {
           days_of_week?: number[]
           start_time?: string
           end_time?: string
-          quality_manager_id?: string
+          student_counsellor_id?: string
           tutor_id?: string
           min_students?: number
           max_students?: number

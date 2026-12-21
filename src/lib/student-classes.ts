@@ -173,7 +173,7 @@ export async function listStudentBatchAssignments(studentId: number) {
         days_of_week,
         start_time,
         end_time,
-        quality_manager_id,
+        student_counsellor_id,
         tutor_id,
         min_students,
         max_students,

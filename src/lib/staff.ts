@@ -8,13 +8,15 @@ type QualityManagerRow = {
   profiles: Pick<Profile, 'id' | 'full_name' | 'email'> | Pick<Profile, 'id' | 'full_name' | 'email'>[] | null
 }
 
-export async function listQualityManagers() {
+async function listStaffByRole(role: string, errorMessage: string) {
+  const dashed = role.replace(/_/g, '-')
+  const underscored = dashed.replace(/-/g, '_')
   const { data, error } = await getSupabase()
     .from('system_users')
     .select('id, role, profiles ( id, full_name, email )')
-    .eq('role', 'quality-manager')
+    .in('role', dashed === underscored ? [dashed] : [dashed, underscored])
 
-  if (error) throw new Error(error.message || 'Unable to load quality managers.')
+  if (error) throw new Error(error.message || errorMessage)
 
   return ((data ?? []) as QualityManagerRow[])
     .map((row) => {
@@ -22,4 +24,12 @@ export async function listQualityManagers() {
       return profile ?? { id: row.id, full_name: null, email: '' }
     })
     .sort((a, b) => (a.full_name || a.email).localeCompare(b.full_name || b.email, 'en-IN')) as StaffOption[]
+}
+
+export async function listQualityManagers() {
+  return listStaffByRole('quality-manager', 'Unable to load quality managers.')
+}
+
+export async function listStudentCounsellors() {
+  return listStaffByRole('student-consultant', 'Unable to load student counsellors.')
 }

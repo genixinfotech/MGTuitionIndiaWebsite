@@ -6,7 +6,7 @@ import { TutorWorkSchedulePanel } from '@/components/tutor/TutorWorkSchedulePane
 import { TutorProfessionalProfilePanel } from '@/components/tutor/TutorProfessionalProfilePanel'
 import { useAuth } from '@/context/AuthContext'
 import { roleLabel } from '@/lib/auth-paths'
-import { normalizeRole } from '@/lib/roles'
+import { canManageTutorSchedule, normalizeRole } from '@/lib/roles'
 import { getTutor, type TutorProfile } from '@/lib/tutors'
 
 function formatWhen(value: string) {
@@ -75,9 +75,13 @@ export function OneViewTutorProfilePage() {
 
   const displayName = tutor?.full_name?.trim() || 'Unnamed tutor'
   const canEditSchedule = Boolean(
+    tutorId &&
+      ((user?.id === tutorId && normalizeRole(user.role) === 'tutor') ||
+        canManageTutorSchedule(user?.role)),
+  )
+  const canEditProfile = Boolean(
     tutorId && user?.id === tutorId && normalizeRole(user.role) === 'tutor',
   )
-  const canEditProfile = canEditSchedule
 
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-5">
