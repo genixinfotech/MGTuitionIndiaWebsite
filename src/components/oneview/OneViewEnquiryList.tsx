@@ -263,7 +263,11 @@ export function OneViewEnquiryList({
 
       {layout === 'accordion' ? (
         <>
-          <AccordionFocusOverlay open={openId !== null} onClose={() => setOpenId(null)} />
+          <AccordionFocusOverlay
+            open={openId !== null}
+            onClose={() => setOpenId(null)}
+            label="Close enquiry details"
+          />
 
           {loading ? (
             <section className="rounded-2xl border border-charcoal/[0.06] bg-white px-5 py-16 text-center text-charcoal/45">
