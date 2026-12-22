@@ -55,6 +55,74 @@ function isValidEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 }
 
+function isUuid(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+}
+
+async function parentHasStudents(admin, parentId) {
+  const { data, error } = await admin.from('students').select('id').eq('parent_id', parentId).limit(1)
+  if (error) {
+    const failure = new Error('Unable to check this parent\'s students.')
+    failure.status = 500
+    throw failure
+  }
+  return (data ?? []).length > 0
+}
+
+async function deleteQuery(query, message) {
+  const { error } = await query
+  if (error) {
+    const failure = new Error(message)
+    failure.status = 500
+    throw failure
+  }
+}
+
+async function detachPaymentRecords(admin, parentId) {
+  for (const table of ['tuition_payments', 'admissions']) {
+    const { error } = await admin.from(table).update({ parent_id: null }).eq('parent_id', parentId)
+    if (error) {
+      const failure = new Error('Unable to keep this parent\'s payment records.')
+      failure.status = 500
+      throw failure
+    }
+  }
+}
+
+async function deleteParentLinkedRows(admin, parentId) {
+  const { data: requests, error: requestReadError } = await admin
+    .from('assessment_requests')
+    .select('id, report_path')
+    .or(`parent_id.eq.${parentId},requested_by.eq.${parentId}`)
+
+  if (requestReadError) {
+    const failure = new Error('Unable to remove this parent\'s assessment records.')
+    failure.status = 500
+    throw failure
+  }
+
+  const reportPaths = (requests ?? []).map((row) => row.report_path).filter(Boolean)
+  if (reportPaths.length) {
+    await admin.storage.from('assessment-reports').remove(reportPaths)
+  }
+
+  await deleteQuery(
+    admin.from('assessment_requests').delete().or(`parent_id.eq.${parentId},requested_by.eq.${parentId}`),
+    'Unable to remove this parent\'s account details.',
+  )
+}
+
+async function removeLeftoverParentRows(admin, parentId) {
+  await deleteQuery(
+    admin.from('parents').delete().eq('id', parentId),
+    'Unable to remove this parent\'s account details.',
+  )
+  await deleteQuery(
+    admin.from('profiles').delete().eq('id', parentId).eq('role', 'parent'),
+    'Unable to remove this parent\'s account details.',
+  )
+}
+
 function requestRoute(req) {
   const url = new URL(req.url || '/', 'http://local')
   const pathname = url.pathname.replace(/\/+$/, '') || '/'
@@ -266,6 +334,74 @@ async function handleCreateParent(req, res, env) {
   }
 }
 
+async function handleDeleteParent(req, res, env, parentId) {
+  if (req.method !== 'DELETE') {
+    json(res, 405, { error: 'Method not allowed.' })
+    return
+  }
+
+  try {
+    const { admin } = await authenticateInternalCaller(req, env)
+    if (!isUuid(parentId)) {
+      json(res, 400, { error: 'Invalid parent.' })
+      return
+    }
+
+    const { data: profile, error: profileError } = await admin
+      .from('profiles')
+      .select('id, role')
+      .eq('id', parentId)
+      .maybeSingle()
+
+    if (profileError) {
+      json(res, 500, { error: 'Unable to load this parent.' })
+      return
+    }
+    if (!profile || profile.role !== 'parent') {
+      json(res, 404, { error: 'Parent not found.' })
+      return
+    }
+
+    if (await parentHasStudents(admin, parentId)) {
+      json(res, 409, { error: 'This parent still has enrolled students.' })
+      return
+    }
+
+    await deleteParentLinkedRows(admin, parentId)
+    await detachPaymentRecords(admin, parentId)
+
+    if (await parentHasStudents(admin, parentId)) {
+      json(res, 409, { error: 'This parent still has enrolled students.' })
+      return
+    }
+
+    const { error: deleteError } = await admin.auth.admin.deleteUser(parentId)
+    if (deleteError) {
+      json(res, 500, { error: 'Unable to delete this parent login.' })
+      return
+    }
+
+    await removeLeftoverParentRows(admin, parentId)
+
+    const { data: remaining, error: remainingError } = await admin
+      .from('profiles')
+      .select('id')
+      .eq('id', parentId)
+      .maybeSingle()
+
+    if (remainingError || remaining) {
+      json(res, 500, { error: 'Unable to remove this parent\'s account details.' })
+      return
+    }
+
+    json(res, 200, { ok: true })
+  } catch (error) {
+    json(res, error.status || 500, {
+      error: error instanceof Error ? error.message : 'Unable to delete this parent.',
+    })
+  }
+}
+
 export function createParentsMiddleware(env) {
   return async (req, res) => {
     if (req.method === 'OPTIONS') {
@@ -283,6 +419,12 @@ export function createParentsMiddleware(env) {
 
     if (route === '/' || route === '') {
       await handleCreateParent(req, res, env)
+      return
+    }
+
+    const parentRoute = route.match(/^\/([^/]+)$/)
+    if (parentRoute) {
+      await handleDeleteParent(req, res, env, parentRoute[1])
       return
     }
 

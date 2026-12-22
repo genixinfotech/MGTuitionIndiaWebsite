@@ -5,6 +5,7 @@ import { GraduationCap, Loader2, Plus, X } from 'lucide-react'
 import { ParentSearchSelect } from '@/components/oneview/ParentSearchSelect'
 import { StudentEnrolFormFields } from '@/components/oneview/StudentEnrolFormFields'
 import { FormField } from '@/components/forms/FormField'
+import { InternalIdField } from '@/components/oneview/InternalIdField'
 import { useStudentEmailCheck } from '@/hooks/useStudentEmailCheck'
 import { useCurriculum } from '@/hooks/useCurriculum'
 import { emptyEnrolment, type EnrolmentForm } from '@/lib/enrolment'
@@ -25,6 +26,7 @@ export function AddStudentFlyout({
   const [loadingParents, setLoadingParents] = useState(false)
   const [parentId, setParentId] = useState('')
   const [form, setForm] = useState<EnrolmentForm>(emptyEnrolment)
+  const [internalId, setInternalId] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -40,6 +42,7 @@ export function AddStudentFlyout({
     if (!open) return
 
     setForm(emptyEnrolment)
+    setInternalId('')
     setParentId('')
     setError('')
     setShowPassword(false)
@@ -87,6 +90,10 @@ export function AddStudentFlyout({
       setError('Select a parent to map this student to.')
       return
     }
+    if (!internalId.trim()) {
+      setError('Enter the student ID.')
+      return
+    }
     if (form.password.length < 8) {
       setError('Student password must be at least 8 characters.')
       return
@@ -101,6 +108,7 @@ export function AddStudentFlyout({
       const student = await enrolStudent({
         ...form,
         parent_id: parentId,
+        internal_id: internalId,
       })
 
       onCreated({
@@ -193,6 +201,8 @@ export function AddStudentFlyout({
                 </FormField>
 
                 {parentId ? (
+                  <>
+                  <InternalIdField label="Student ID" value={internalId} onChange={setInternalId} />
                   <StudentEnrolFormFields
                     form={form}
                     onChange={(patch) => setForm((current) => ({ ...current, ...patch }))}
@@ -202,6 +212,7 @@ export function AddStudentFlyout({
                     error={error}
                     syllabi={syllabi}
                   />
+                  </>
                 ) : error ? (
                   <p className="rounded-xl border border-crimson/20 bg-crimson/5 px-3 py-2 text-sm text-crimson">
                     {error}

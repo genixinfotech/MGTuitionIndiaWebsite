@@ -5,10 +5,12 @@ import { visibleDashboardNav } from '@/lib/dashboard-nav'
 import { useAuth } from '@/context/AuthContext'
 import { cn } from '@/lib/utils'
 import { useDashboardLayout } from '@/components/dashboard/DashboardLayoutContext'
+import { useDashboardCounts } from '@/hooks/useDashboardCounts'
 
 export function DashboardSidebar() {
   const { user } = useAuth()
   const { config, collapsed, mobileOpen, setMobileOpen, toggleCollapsed } = useDashboardLayout()
+  const { counts } = useDashboardCounts()
   const location = useLocation()
   const items = visibleDashboardNav(user?.role, config.navItems)
 
@@ -51,6 +53,8 @@ export function DashboardSidebar() {
           <ul className="space-y-1">
             {items.map((item) => {
               const Icon = item.icon
+              const count = counts[item.id]
+              const title = count == null ? item.label : `${item.label}: ${count}`
               const sectionActive =
                 item.path === config.navItems[0]?.path
                   ? location.pathname === item.path
@@ -62,7 +66,7 @@ export function DashboardSidebar() {
                   <NavLink
                     to={item.path}
                     end={item.path === config.navItems[0]?.path}
-                    title={collapsed ? item.label : undefined}
+                    title={collapsed ? title : undefined}
                     onClick={() => setMobileOpen(false)}
                     className={cn(
                       'group flex items-center rounded-xl text-sm font-semibold transition-colors',
@@ -74,6 +78,18 @@ export function DashboardSidebar() {
                   >
                     <Icon className={cn('h-[1.125rem] w-[1.125rem] shrink-0', sectionActive && 'text-white')} />
                     {!collapsed ? <span className="truncate">{item.label}</span> : null}
+                    {!collapsed && count != null ? (
+                      <span
+                        className={cn(
+                          'ml-auto inline-flex aspect-square min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-[11px] font-bold leading-none tabular-nums',
+                          sectionActive
+                            ? 'bg-white text-crimson'
+                            : 'bg-white/10 text-white/90 group-hover:bg-white/15',
+                        )}
+                      >
+                        {count}
+                      </span>
+                    ) : null}
                   </NavLink>
 
                   {showChildren ? (

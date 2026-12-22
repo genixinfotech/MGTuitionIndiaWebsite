@@ -2,12 +2,20 @@ import { useEffect, useMemo, useState } from 'react'
 import { Globe } from 'lucide-react'
 import { WebAssessmentQueue, type WebAssessmentPatch } from '@/components/dashboard/WebAssessmentQueue'
 import { OneViewPageHeader } from '@/components/oneview/OneViewPageHeader'
-import { listSubjectExperts, type SubjectExpertOption } from '@/lib/subject-experts'
-import { listWebAssessmentRequests, type WebAssessmentRequestDetails } from '@/lib/web-assessments'
+import { useAuth } from '@/context/AuthContext'
+import { dashedRole } from '@/lib/roles'
+import { listStudentCounsellors, type StaffOption } from '@/lib/staff'
+import {
+  groupWebAssessmentRequests,
+  listWebAssessmentRequests,
+  type WebAssessmentRequestDetails,
+} from '@/lib/web-assessments'
 
 export function OneViewWebAssessmentsPage() {
+  const { user } = useAuth()
+  const isSuperadmin = dashedRole(user?.role) === 'superadmin'
   const [webAssessments, setWebAssessments] = useState<WebAssessmentRequestDetails[]>([])
-  const [subjectExperts, setSubjectExperts] = useState<SubjectExpertOption[]>([])
+  const [counsellors, setCounsellors] = useState<StaffOption[]>([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
 
@@ -16,13 +24,13 @@ export function OneViewWebAssessmentsPage() {
 
     async function load() {
       try {
-        const [nextWebAssessments, experts] = await Promise.all([
+        const [nextWebAssessments, nextCounsellors] = await Promise.all([
           listWebAssessmentRequests(),
-          listSubjectExperts(),
+          listStudentCounsellors(),
         ])
         if (cancelled) return
         setWebAssessments(nextWebAssessments)
-        setSubjectExperts(experts)
+        setCounsellors(nextCounsellors)
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Unable to load assessment requests.')
@@ -38,13 +46,21 @@ export function OneViewWebAssessmentsPage() {
     }
   }, [])
 
+  const groupedAssessments = useMemo(() => groupWebAssessmentRequests(webAssessments), [webAssessments])
+
   const newWebAssessments = useMemo(
-    () => webAssessments.filter((row) => row.status === 'new').length,
-    [webAssessments],
+    () => groupedAssessments.filter((row) => row.status === 'new').length,
+    [groupedAssessments],
   )
 
-  function onWebAssessmentChange(id: number, patch: WebAssessmentPatch) {
-    setWebAssessments((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)))
+  function onWebAssessmentChange(ids: number[], patch: WebAssessmentPatch) {
+    const idSet = new Set(ids)
+    setWebAssessments((rows) => rows.map((row) => (idSet.has(row.id) ? { ...row, ...patch } : row)))
+  }
+
+  function onWebAssessmentsDelete(ids: number[]) {
+    const idSet = new Set(ids)
+    setWebAssessments((rows) => rows.filter((row) => !idSet.has(row.id)))
   }
 
   return (
@@ -57,7 +73,7 @@ export function OneViewWebAssessmentsPage() {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:max-w-xl">
         <StatCard icon={Globe} label="New requests" value={loading ? '—' : String(newWebAssessments)} />
-        <StatCard icon={Globe} label="All requests" value={loading ? '—' : String(webAssessments.length)} />
+        <StatCard icon={Globe} label="All requests" value={loading ? '—' : String(groupedAssessments.length)} />
       </div>
 
       {error ? (
@@ -65,10 +81,12 @@ export function OneViewWebAssessmentsPage() {
       ) : null}
 
       <WebAssessmentQueue
-        rows={webAssessments}
-        subjectExperts={subjectExperts}
+        rows={groupedAssessments}
+        counsellors={counsellors}
         loading={loading}
+        canDelete={isSuperadmin}
         onChange={onWebAssessmentChange}
+        onDelete={onWebAssessmentsDelete}
         onError={setError}
       />
     </div>
@@ -85,10 +103,12 @@ function StatCard({
   value: string
 }) {
   return (
-    <div className="rounded-2xl border border-charcoal/[0.06] bg-white p-5">
-      <Icon className="h-5 w-5 text-crimson" />
-      <p className="mt-3 text-2xl font-extrabold">{value}</p>
-      <p className="text-sm text-charcoal/50">{label}</p>
+    <div className="rounded-2xl border border-charcoal/[0.06] bg-white px-4 py-4">
+      <div className="flex items-center gap-2 text-charcoal/50">
+        <Icon className="h-4 w-4 text-crimson" />
+        <p className="text-xs font-semibold uppercase tracking-wide">{label}</p>
+      </div>
+      <p className="mt-2 text-2xl font-bold text-charcoal">{value}</p>
     </div>
   )
 }

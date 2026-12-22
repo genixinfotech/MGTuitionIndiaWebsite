@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Loader2, Mail, Phone, UserRound } from 'lucide-react'
+import { ArrowLeft, Hash, Loader2, Mail, Phone, UserRound } from 'lucide-react'
 import { UserAvatar } from '@/components/layout/AccountMenu'
 import { TutorWorkSchedulePanel } from '@/components/tutor/TutorWorkSchedulePanel'
 import { TutorProfessionalProfilePanel } from '@/components/tutor/TutorProfessionalProfilePanel'
@@ -123,6 +123,7 @@ export function OneViewTutorProfilePage() {
             </div>
 
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              <DetailRow icon={Hash} label="Tutor ID" value={tutor.tutor.internal_id?.trim() || '—'} />
               <DetailRow icon={Mail} label="Email" value={tutor.email} />
               <DetailRow icon={Phone} label="Phone" value={tutor.phone?.trim() || '—'} />
               <DetailRow icon={UserRound} label="Account created" value={formatWhen(tutor.created_at)} />

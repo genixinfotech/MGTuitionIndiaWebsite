@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { internalIdError, internalIdTaken, isUniqueViolation, normalizeInternalId } from './internal-id.mjs'
 import { canEnrolStudents, isInternalRole, normalizeRole } from './roles.mjs'
 
 const MAX_BODY_BYTES = 50_000
@@ -55,7 +56,7 @@ function isValidEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 }
 
-async function authenticateEnrolCaller(req, env) {
+async function authenticateStudentCaller(req, env) {
   const url = supabaseUrl(env)
   const anon = publishableKey(env)
   const service = serviceRoleKey(env)
@@ -69,7 +70,7 @@ async function authenticateEnrolCaller(req, env) {
 
   const token = bearerToken(req)
   if (!token) {
-    const error = new Error('Please sign in again to enrol a student.')
+    const error = new Error('Please sign in again to continue.')
     error.status = 401
     throw error
   }
@@ -80,7 +81,7 @@ async function authenticateEnrolCaller(req, env) {
     error: authError,
   } = await publicClient.auth.getUser(token)
   if (authError || !caller) {
-    const error = new Error('Please sign in again to enrol a student.')
+    const error = new Error('Please sign in again to continue.')
     error.status = 401
     throw error
   }
@@ -218,7 +219,7 @@ async function handleCheckEmail(req, res, env, query) {
   }
 
   try {
-    const { admin, callerProfile } = await authenticateEnrolCaller(req, env)
+    const { admin, callerProfile } = await authenticateStudentCaller(req, env)
     const bodyParentId = String(query.get('parent_id') || '').trim()
     const email = String(query.get('email') || '').trim()
     const { parentEmail } = await resolveEnrolParent(admin, callerProfile, bodyParentId)
@@ -239,7 +240,7 @@ async function handleEnrol(req, res, env) {
   }
 
   try {
-    const { admin, callerProfile } = await authenticateEnrolCaller(req, env)
+    const { admin, callerProfile } = await authenticateStudentCaller(req, env)
     const body = await readJson(req)
     const bodyParentId = String(body.parent_id || '').trim()
     const { parentId, parentEmail } = await resolveEnrolParent(admin, callerProfile, bodyParentId)
@@ -252,10 +253,28 @@ async function handleEnrol(req, res, env) {
     const board = String(body.board || '').trim()
     const schoolName = String(body.school_name || '').trim()
     const password = String(body.password || '')
+    const staffEnrol = isInternalRole(callerProfile.role)
+    const internalId = staffEnrol ? normalizeInternalId(body.internal_id) : ''
 
     if (!fullName || !email || !password || !city || !state || !grade || !board || !schoolName) {
       json(res, 400, { error: 'Please fill in every enrolment field.' })
       return
+    }
+    if (staffEnrol) {
+      const idError = internalIdError(body.internal_id, { required: true, label: 'student ID' })
+      if (idError) {
+        json(res, 400, { error: idError })
+        return
+      }
+      const availability = await internalIdTaken(admin, 'students', internalId)
+      if (availability.error) {
+        json(res, 500, { error: availability.error })
+        return
+      }
+      if (availability.taken) {
+        json(res, 409, { error: 'This student ID is already used by another student.' })
+        return
+      }
     }
     if (password.length < 8) {
       json(res, 400, { error: 'Student password must be at least 8 characters.' })
@@ -310,12 +329,17 @@ async function handleEnrol(req, res, env) {
         grade,
         board,
         school_name: schoolName,
+        internal_id: staffEnrol ? internalId : null,
       })
       .select('*')
       .single()
 
     if (insertError || !student) {
       await admin.auth.admin.deleteUser(studentUserId)
+      if (isUniqueViolation(insertError)) {
+        json(res, 409, { error: 'This student ID is already used by another student.' })
+        return
+      }
       json(res, 500, { error: insertError?.message || 'Unable to save the student record.' })
       return
     }
@@ -327,6 +351,123 @@ async function handleEnrol(req, res, env) {
   } catch (error) {
     json(res, error.status || 500, {
       error: error instanceof Error ? error.message : 'Unable to enrol this student.',
+    })
+  }
+}
+
+async function updateStudentDetails(admin, studentId, body, res) {
+  const changes = {}
+  for (const field of ['full_name', 'school_name', 'city', 'state', 'board', 'grade', 'notes']) {
+    if (!Object.hasOwn(body, field)) continue
+    if (typeof body[field] !== 'string' || (field !== 'notes' && !body[field].trim())) {
+      return json(res, 400, { error: 'Enter a value for each edited student field.' })
+    }
+    changes[field] = body[field].trim() || null
+  }
+  if (Object.hasOwn(body, 'internal_id')) {
+    const idError = internalIdError(body.internal_id, { required: true, label: 'student ID' })
+    if (idError) return json(res, 400, { error: idError })
+    changes.internal_id = normalizeInternalId(body.internal_id)
+  }
+  if (!Object.keys(changes).length) {
+    return json(res, 400, { error: 'No student details to update.' })
+  }
+  if (changes.internal_id) {
+    const availability = await internalIdTaken(admin, 'students', changes.internal_id, studentId)
+    if (availability.error) return json(res, 500, { error: availability.error })
+    if (availability.taken) {
+      return json(res, 409, { error: 'This student ID is already used by another student.' })
+    }
+  }
+
+  const { data: student, error } = await admin
+    .from('students')
+    .update(changes)
+    .eq('id', studentId)
+    .select('*')
+    .maybeSingle()
+
+  if (error) {
+    if (isUniqueViolation(error)) {
+      return json(res, 409, { error: 'This student ID is already used by another student.' })
+    }
+    return json(res, 500, { error: 'Unable to save student details.' })
+  }
+  if (!student) return json(res, 404, { error: 'Student not found.' })
+
+  // The portal displays the linked profile name, not the enrolment name.
+  if (changes.full_name && student.user_id) {
+    const { data: profile, error: profileError } = await admin
+      .from('profiles')
+      .update({ full_name: changes.full_name })
+      .eq('id', student.user_id)
+      .eq('role', 'student')
+      .select('id')
+      .maybeSingle()
+    if (profileError || !profile) {
+      return json(res, 200, {
+        student,
+        warning: 'Student details saved, but the name on the linked login could not be updated.',
+      })
+    }
+  }
+  return json(res, 200, { student })
+}
+
+async function resetStudentPassword(admin, studentId, body, res) {
+  const { password } = body
+  if (typeof password !== 'string' || password.length < 8 || !password.trim()) {
+    return json(res, 400, { error: 'Student password must be at least 8 characters.' })
+  }
+
+  // Resolve the target from the enrolment. Never accept an Auth account ID as the target.
+  const { data: student, error } = await admin
+    .from('students')
+    .select('user_id, email')
+    .eq('id', studentId)
+    .maybeSingle()
+  if (error) return json(res, 500, { error: 'Unable to verify the student login.' })
+  if (!student) return json(res, 404, { error: 'Student not found.' })
+  if (!student.user_id || !student.email || student.email !== body.expectedEmail) {
+    return json(res, 409, { error: 'Student login is missing or has changed. Refresh the page.' })
+  }
+
+  const { data: profile, error: profileError } = await admin
+    .from('profiles')
+    .select('role, email')
+    .eq('id', student.user_id)
+    .maybeSingle()
+  if (profileError || profile?.role !== 'student' || profile.email !== student.email) {
+    return json(res, 409, { error: 'The linked account could not be verified as this student.' })
+  }
+
+  const { error: resetError } = await admin.auth.admin.updateUserById(student.user_id, { password })
+  if (resetError) {
+    return json(res, 400, { error: 'Unable to reset the password. Try a different password.' })
+  }
+  return json(res, 200, { ok: true })
+}
+
+async function handleStudentEdit(req, res, env, studentId, reset) {
+  if (req.method !== (reset ? 'POST' : 'PATCH')) {
+    return json(res, 405, { error: 'Method not allowed.' })
+  }
+  try {
+    const { admin, callerProfile } = await authenticateStudentCaller(req, env)
+    const role = normalizeRole(callerProfile.role)
+    const isAdmin = role === 'admin' || role === 'superadmin'
+    if (!isAdmin && (reset || !['quality-manager', 'student-consultant'].includes(role))) {
+      return json(res, 403, { error: 'You do not have permission to perform this action.' })
+    }
+    const body = await readJson(req).catch(() => null)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return json(res, 400, { error: 'Invalid student request.' })
+    }
+    if (reset) return await resetStudentPassword(admin, studentId, body, res)
+    return await updateStudentDetails(admin, studentId, body, res)
+  } catch (error) {
+    return json(res, error.status || 500, {
+      error: error.status ? error.message : 'Unable to update this student. Please try again.',
     })
   }
 }
@@ -347,6 +488,12 @@ export function createStudentsMiddleware(env) {
     }
 
     const { url, route } = requestRoute(req)
+
+    const editRoute = route.match(/^\/([1-9]\d*)(\/reset-password)?$/)
+    if (editRoute) {
+      await handleStudentEdit(req, res, env, editRoute[1], Boolean(editRoute[2]))
+      return
+    }
 
     if (route === '/check-email') {
       await handleCheckEmail(req, res, env, url.searchParams)

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Layers, Loader2, Plus } from 'lucide-react'
 import { BatchAccordionItem } from '@/components/operations/BatchAccordionItem'
+import { AccordionFocusOverlay } from '@/components/oneview/AccordionFocusOverlay'
 import { CreateBatchFlyout } from '@/components/operations/CreateBatchFlyout'
 import { EditBatchFlyout } from '@/components/operations/EditBatchFlyout'
 import { OneViewListToolbar } from '@/components/oneview/OneViewListToolbar'
@@ -51,7 +52,7 @@ export function OneViewOperationsBatchesPage() {
   const [sort, setSort] = useState('newest')
   const [createOpen, setCreateOpen] = useState(false)
   const [editBatch, setEditBatch] = useState<Batch | null>(null)
-  const [expanded, setExpanded] = useState<Set<number>>(new Set())
+  const [expandedId, setExpandedId] = useState<number | null>(null)
   const [assignDrafts, setAssignDrafts] = useState<Record<number, string>>({})
   const [assigningBatchId, setAssigningBatchId] = useState<number | null>(null)
   const [removingId, setRemovingId] = useState<number | null>(null)
@@ -168,7 +169,6 @@ export function OneViewOperationsBatchesPage() {
         .filter(Boolean)
       const haystack = [
         row.name,
-        row.hero_full_name,
         row.subject,
         row.syllabus,
         row.grade,
@@ -201,13 +201,12 @@ export function OneViewOperationsBatchesPage() {
   const pagination = usePagination(filtered, [query, letter, sort])
 
   function toggleBatch(batchId: number) {
-    setExpanded((current) => {
-      const next = new Set(current)
-      if (next.has(batchId)) next.delete(batchId)
-      else next.add(batchId)
-      return next
-    })
+    setExpandedId((current) => (current === batchId ? null : batchId))
   }
+
+  useEffect(() => {
+    setExpandedId(null)
+  }, [pagination.page, pagination.pageSize, query, letter, sort])
 
   function eligibleStudentsForBatch(batch: Batch, allocated: BatchStudentRow[]) {
     const assignedIds = new Set(allocated.map((row) => row.student_id))
@@ -245,7 +244,7 @@ export function OneViewOperationsBatchesPage() {
       },
       ...rows,
     ])
-    setExpanded((current) => new Set(current).add(batch.id))
+    setExpandedId(batch.id)
   }
 
   function handleUpdated(
@@ -390,7 +389,6 @@ export function OneViewOperationsBatchesPage() {
                 batch={{
                   id: batch.id,
                   name: batch.name,
-                  hero_full_name: batch.hero_full_name,
                   subject: batch.subject,
                   syllabus: batch.syllabus,
                   grade: batch.grade,
@@ -406,7 +404,8 @@ export function OneViewOperationsBatchesPage() {
                 }}
                 students={allocated}
                 eligibleStudents={eligible}
-                isOpen={expanded.has(batch.id)}
+                isOpen={expandedId === batch.id}
+                focused={expandedId === batch.id}
                 onToggle={() => toggleBatch(batch.id)}
                 assignStudentId={assignDrafts[batch.id] ?? ''}
                 onAssignStudentIdChange={(value) =>
@@ -441,6 +440,12 @@ export function OneViewOperationsBatchesPage() {
       >
         Back to Operations
       </Link>
+
+      <AccordionFocusOverlay
+        open={expandedId !== null && !createOpen && editBatch === null}
+        onClose={() => setExpandedId(null)}
+        label="Close batch details"
+      />
 
       {canManage ? (
         <>

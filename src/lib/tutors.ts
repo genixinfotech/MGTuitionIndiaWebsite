@@ -5,6 +5,14 @@ export type TutorProfile = Profile & {
   tutor: Tutor
 }
 
+export type TutorListItem = Profile & {
+  internal_id: string | null
+}
+
+function tutorRecord(value: Tutor | Tutor[] | null | undefined) {
+  return Array.isArray(value) ? value[0] : value
+}
+
 export async function listTutors() {
   const { data, error } = await getSupabase()
     .from('profiles')
@@ -17,14 +25,17 @@ export async function listTutors() {
       role,
       created_at,
       updated_at,
-      tutors!inner ( id )
+      tutors!inner ( id, internal_id )
     `,
     )
     .eq('role', 'tutor')
     .order('created_at', { ascending: false })
 
   if (error) throw new Error(error.message || 'Unable to load tutors.')
-  return (data ?? []) as Profile[]
+  return ((data ?? []) as Array<Profile & { tutors: Tutor | Tutor[] }>).map(({ tutors, ...profile }) => ({
+    ...profile,
+    internal_id: tutorRecord(tutors)?.internal_id ?? null,
+  }))
 }
 
 export async function getTutor(id: string) {
@@ -39,7 +50,7 @@ export async function getTutor(id: string) {
       role,
       created_at,
       updated_at,
-      tutors!inner ( id, timezone, created_at, updated_at )
+      tutors!inner ( id, internal_id, timezone, created_at, updated_at )
     `,
     )
     .eq('id', id)
@@ -61,6 +72,50 @@ export type CreateTutorInput = {
   email: string
   phone?: string
   password: string
+  internal_id: string
+}
+
+export type TutorDetails = {
+  full_name: string
+  phone: string
+  internal_id: string
+}
+
+async function requestTutorUpdate(path: string, method: 'PATCH' | 'POST', body: object) {
+  const {
+    data: { session },
+  } = await getSupabase().auth.getSession()
+  if (!session?.access_token) throw new Error('Please sign in again to continue.')
+
+  const response = await fetch(`/api/tutors/${path}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${session.access_token}`,
+    },
+    body: JSON.stringify(body),
+  })
+  const payload = (await response.json().catch(() => ({}))) as {
+    ok?: boolean
+    tutor?: TutorListItem
+    error?: string
+  }
+  if (!response.ok) throw new Error(payload.error || 'Unable to update this tutor.')
+  return payload
+}
+
+export async function updateTutor(tutorId: string, changes: Partial<TutorDetails>) {
+  const { tutor } = await requestTutorUpdate(tutorId, 'PATCH', changes)
+  if (!tutor) throw new Error('Unable to save tutor details.')
+  return tutor
+}
+
+export async function resetTutorPassword(tutor: Pick<Profile, 'id' | 'email'>, password: string) {
+  const result = await requestTutorUpdate(`${tutor.id}/reset-password`, 'POST', {
+    expectedEmail: tutor.email,
+    password,
+  })
+  if (!result.ok) throw new Error('Unable to reset the tutor password.')
 }
 
 export async function createTutor(input: CreateTutorInput) {
@@ -84,12 +139,13 @@ export async function createTutor(input: CreateTutorInput) {
       email: input.email.trim().toLowerCase(),
       phone: input.phone?.trim() || '',
       password: input.password,
+      internal_id: input.internal_id.trim(),
     }),
   })
 
   const payload = (await response.json().catch(() => ({}))) as {
     error?: string
-    tutor?: Profile
+    tutor?: TutorListItem
   }
 
   if (!response.ok || !payload.tutor) {

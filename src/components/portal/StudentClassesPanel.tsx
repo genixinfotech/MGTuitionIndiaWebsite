@@ -33,7 +33,7 @@ export function TodaySessionCard({
             {session.subject}
           </p>
           <h2 className="mt-0.5 truncate text-base font-extrabold tracking-tight">{session.batchName}</h2>
-          {assignment ? (
+          {assignment?.batch.hero_full_name.trim() ? (
             <p className="mt-0.5 truncate text-xs text-white/55">{assignment.batch.hero_full_name}</p>
           ) : null}
         </div>

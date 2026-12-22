@@ -100,7 +100,7 @@ export async function createBatch(input: CreateBatchInput) {
 
   if (error) {
     if (error.code === '23505') {
-      throw new Error(`Batch name "${input.name}" is already in use. Adjust grade, syllabus, hero, or time.`)
+      throw new Error(`Batch name "${input.name}" is already in use. Choose a different name.`)
     }
     throw new Error(error.message || 'Unable to create this batch.')
   }
@@ -136,7 +136,7 @@ export async function updateBatch(id: number, input: UpdateBatchInput) {
 
   if (error) {
     if (error.code === '23505') {
-      throw new Error(`Batch name "${input.name}" is already in use. Adjust grade, syllabus, hero, or time.`)
+      throw new Error(`Batch name "${input.name}" is already in use. Choose a different name.`)
     }
     throw new Error(error.message || 'Unable to update this batch.')
   }

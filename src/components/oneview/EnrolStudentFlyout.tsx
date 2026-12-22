@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Loader2, Plus, UserRound, X } from 'lucide-react'
+import { InternalIdField } from '@/components/oneview/InternalIdField'
 import { StudentEnrolFormFields } from '@/components/oneview/StudentEnrolFormFields'
 import { useStudentEmailCheck } from '@/hooks/useStudentEmailCheck'
 import { useCurriculum } from '@/hooks/useCurriculum'
@@ -21,6 +22,7 @@ export function EnrolStudentFlyout({
   onEnrolled: (parentId: string, student: Student) => void
 }) {
   const [form, setForm] = useState<EnrolmentForm>(emptyEnrolment)
+  const [internalId, setInternalId] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -30,6 +32,7 @@ export function EnrolStudentFlyout({
   useEffect(() => {
     if (!open) return
     setForm(emptyEnrolment)
+    setInternalId('')
     setError('')
     setShowPassword(false)
   }, [open, parent?.id])
@@ -53,6 +56,10 @@ export function EnrolStudentFlyout({
     if (!parent) return
 
     setError('')
+    if (!internalId.trim()) {
+      setError('Enter the student ID.')
+      return
+    }
     if (form.password.length < 8) {
       setError('Student password must be at least 8 characters.')
       return
@@ -67,6 +74,7 @@ export function EnrolStudentFlyout({
       const student = await enrolStudent({
         ...form,
         parent_id: parent.id,
+        internal_id: internalId,
       })
       onEnrolled(parent.id, student)
       onClose()
@@ -131,6 +139,7 @@ export function EnrolStudentFlyout({
 
             <form onSubmit={(event) => void handleSubmit(event)} className="flex min-h-0 flex-1 flex-col">
               <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-5 py-5">
+                <InternalIdField label="Student ID" value={internalId} onChange={setInternalId} />
                 <StudentEnrolFormFields
                   form={form}
                   onChange={(patch) => setForm((current) => ({ ...current, ...patch }))}

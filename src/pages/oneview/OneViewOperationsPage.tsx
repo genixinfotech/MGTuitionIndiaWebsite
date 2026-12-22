@@ -8,13 +8,6 @@ export function OneViewOperationsPage() {
     <div className="mx-auto w-full max-w-[1600px] space-y-5">
       <OneViewPageHeader title="Operations" icon={Workflow} />
 
-      <div className="rounded-2xl border border-charcoal/[0.06] bg-white px-6 py-8 md:px-8">
-        <p className="max-w-2xl text-sm leading-relaxed text-charcoal/55">
-          The operations hub for running tuition day-to-day — prepare batches, assign tutors at
-          creation, allocate students, and create class sessions.
-        </p>
-      </div>
-
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {operationsModules.map((module) => {
           const Icon = module.icon

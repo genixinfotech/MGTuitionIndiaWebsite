@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { GraduationCap, Loader2, Plus } from 'lucide-react'
+import { GraduationCap, Loader2, Pencil, Plus } from 'lucide-react'
 import { AddStudentFlyout } from '@/components/oneview/AddStudentFlyout'
+import { EditStudentFlyout } from '@/components/oneview/EditStudentFlyout'
 import { OneViewListToolbar } from '@/components/oneview/OneViewListToolbar'
 import { OneViewPageHeader } from '@/components/oneview/OneViewPageHeader'
 import { OneViewPagination } from '@/components/oneview/OneViewPagination'
+import { useDashboardCounts } from '@/hooks/useDashboardCounts'
 import { usePagination } from '@/hooks/usePagination'
 import { listStudents } from '@/lib/students'
 import { matchesLetterFilter, type LetterFilter, uniqueSorted } from '@/lib/oneview-filters'
@@ -30,6 +32,7 @@ function schoolLocationLabel(student: StudentWithParent) {
 }
 
 export function OneViewStudentsPage() {
+  const { refresh: refreshCounts } = useDashboardCounts()
   const [students, setStudents] = useState<StudentWithParent[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -39,6 +42,8 @@ export function OneViewStudentsPage() {
   const [boardFilter, setBoardFilter] = useState('all')
   const [gradeFilter, setGradeFilter] = useState('all')
   const [addStudentOpen, setAddStudentOpen] = useState(false)
+  const [editingStudent, setEditingStudent] = useState<StudentWithParent | null>(null)
+  const [warning, setWarning] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -78,6 +83,7 @@ export function OneViewStudentsPage() {
 
       const haystack = [
         row.full_name,
+        row.internal_id,
         row.email,
         row.grade,
         row.board,
@@ -100,6 +106,7 @@ export function OneViewStudentsPage() {
 
   function handleStudentCreated(student: StudentWithParent) {
     setStudents((rows) => [student, ...rows])
+    refreshCounts()
   }
 
   return (
@@ -118,7 +125,7 @@ export function OneViewStudentsPage() {
       <OneViewListToolbar
         searchValue={query}
         onSearchChange={setQuery}
-        searchPlaceholder="Search name, email, board…"
+        searchPlaceholder="Search name, student ID, email, board…"
         resultCount={filtered.length}
         resultLabel={filtered.length === 1 ? 'student' : 'students'}
         loading={loading}
@@ -162,6 +169,9 @@ export function OneViewStudentsPage() {
       {error ? (
         <p className="rounded-xl border border-crimson/20 bg-crimson/5 px-4 py-3 text-sm text-crimson">{error}</p>
       ) : null}
+      {warning ? (
+        <p role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">{warning}</p>
+      ) : null}
 
       {!loading && filtered.length > 0 ? (
         <OneViewPagination
@@ -177,25 +187,27 @@ export function OneViewStudentsPage() {
       <section className="overflow-hidden rounded-2xl border border-charcoal/[0.06] bg-white">
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
-              <thead className="table-head">
+            <thead className="table-head">
               <tr>
                 <th className="px-5 py-3.5 font-semibold">Student</th>
+                <th className="px-5 py-3.5 font-semibold">Student ID</th>
                 <th className="px-5 py-3.5 font-semibold">Grade / Board</th>
                 <th className="px-5 py-3.5 font-semibold">Parent</th>
                 <th className="px-5 py-3.5 font-semibold">Login</th>
                 <th className="px-5 py-3.5 font-semibold">Enrolled</th>
+                <th className="px-5 py-3.5 text-center font-semibold">Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-5 py-16 text-center text-charcoal/45">
+                  <td colSpan={7} className="px-5 py-16 text-center text-charcoal/45">
                     <Loader2 className="mx-auto h-5 w-5 animate-spin text-crimson" />
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-5 py-16 text-center">
+                  <td colSpan={7} className="px-5 py-16 text-center">
                     <GraduationCap className="mx-auto h-8 w-8 text-charcoal/20" />
                     <p className="mt-3 font-medium text-charcoal/60">
                       {query || letter !== 'all' || loginFilter !== 'all' || boardFilter !== 'all' || gradeFilter !== 'all'
@@ -217,6 +229,7 @@ export function OneViewStudentsPage() {
                           <p className="mt-1 text-xs text-charcoal/45">{schoolLocation}</p>
                         ) : null}
                       </td>
+                      <td className="px-5 py-4 font-medium text-charcoal/80">{row.internal_id || '—'}</td>
                       <td className="px-5 py-4">
                         <p className="font-medium">{row.grade || '—'}</p>
                         <p className="mt-0.5 text-charcoal/50">{row.board || '—'}</p>
@@ -240,6 +253,20 @@ export function OneViewStudentsPage() {
                         </span>
                       </td>
                       <td className="whitespace-nowrap px-5 py-4 text-charcoal/60">{formatWhen(row.created_at)}</td>
+                      <td className="px-5 py-4 text-center">
+                        <button
+                          type="button"
+                          aria-label={`Edit ${row.full_name}`}
+                          title="Edit student"
+                          onClick={() => {
+                            setWarning('')
+                            setEditingStudent(row)
+                          }}
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-charcoal/10 text-charcoal/65 transition-colors hover:border-crimson/25 hover:bg-crimson/5 hover:text-crimson focus-visible:outline-crimson"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                      </td>
                     </tr>
                   )
                 })
@@ -265,6 +292,18 @@ export function OneViewStudentsPage() {
         onClose={() => setAddStudentOpen(false)}
         onCreated={handleStudentCreated}
       />
+      {editingStudent ? (
+        <EditStudentFlyout
+          key={editingStudent.id}
+          student={editingStudent}
+          onClose={() => setEditingStudent(null)}
+          onSaved={(student, message) => {
+            setStudents((rows) => rows.map((row) => row.id === student.id ? { ...row, ...student } : row))
+            setWarning(message ?? '')
+            setEditingStudent(null)
+          }}
+        />
+      ) : null}
     </div>
   )
 }

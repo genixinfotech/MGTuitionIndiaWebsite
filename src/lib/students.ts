@@ -18,6 +18,7 @@ export async function listStudents() {
       board,
       grade,
       notes,
+      internal_id,
       created_at,
       parent:profiles!parent_id (
         id,
@@ -33,7 +34,48 @@ export async function listStudents() {
   return (data ?? []) as StudentWithParent[]
 }
 
-export async function enrolStudent(input: EnrolmentForm & { parent_id: string }) {
+export type StudentDetails = Omit<EnrolmentForm, 'email' | 'password'> & {
+  notes: string
+  internal_id: string
+}
+
+async function requestStudentUpdate(path: string, method: 'PATCH' | 'POST', body: object) {
+  const { data: { session } } = await getSupabase().auth.getSession()
+  if (!session?.access_token) throw new Error('Please sign in again to continue.')
+
+  const response = await fetch(`/api/students/${path}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${session.access_token}`,
+    },
+    body: JSON.stringify(body),
+  })
+  const payload = (await response.json().catch(() => ({}))) as {
+    ok?: boolean
+    student?: Student
+    error?: string
+    warning?: string
+  }
+  if (!response.ok) throw new Error(payload.error || 'Unable to update this student.')
+  return payload
+}
+
+export async function updateStudent(studentId: number, changes: Partial<StudentDetails>) {
+  const { student, warning } = await requestStudentUpdate(String(studentId), 'PATCH', changes)
+  if (!student) throw new Error('Unable to save student details.')
+  return { student, warning }
+}
+
+export async function resetStudentPassword(student: Student, password: string) {
+  const result = await requestStudentUpdate(`${student.id}/reset-password`, 'POST', {
+    expectedEmail: student.email,
+    password,
+  })
+  if (!result.ok) throw new Error('Unable to reset the student password.')
+}
+
+export async function enrolStudent(input: EnrolmentForm & { parent_id: string; internal_id?: string }) {
   const {
     data: { session },
   } = await getSupabase().auth.getSession()
@@ -59,6 +101,7 @@ export async function enrolStudent(input: EnrolmentForm & { parent_id: string })
       grade: input.grade,
       board: input.board,
       school_name: input.school_name.trim(),
+      internal_id: input.internal_id?.trim() || '',
     }),
   })
 

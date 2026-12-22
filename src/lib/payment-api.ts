@@ -72,7 +72,9 @@ export async function confirmTuitionCheckout(sessionId: string) {
   if (!res.ok || !payload.admission) {
     throw new Error(payload.error || 'Unable to confirm this payment.')
   }
-  await syncStudentSessions(payload.admission.student_id)
+  if (payload.admission.student_id) {
+    await syncStudentSessions(payload.admission.student_id)
+  }
   const receipt = payload.receipt
     ? { ...payload.receipt, coverage: payload.receipt.coverage ?? [] }
     : null

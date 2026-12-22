@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Loader2, Plus, Users } from 'lucide-react'
+import { Loader2, Pencil, Plus, Users } from 'lucide-react'
 import { AddTutorFlyout } from '@/components/oneview/AddTutorFlyout'
+import { EditTutorFlyout } from '@/components/oneview/EditTutorFlyout'
 import { OneViewListToolbar } from '@/components/oneview/OneViewListToolbar'
 import { OneViewPageHeader } from '@/components/oneview/OneViewPageHeader'
 import { OneViewPagination } from '@/components/oneview/OneViewPagination'
+import { useDashboardCounts } from '@/hooks/useDashboardCounts'
 import { usePagination } from '@/hooks/usePagination'
-import { listTutors } from '@/lib/tutors'
+import { listTutors, type TutorListItem } from '@/lib/tutors'
 import { matchesLetterFilter, type LetterFilter } from '@/lib/oneview-filters'
-import type { Profile } from '@/lib/database.types'
 
 function formatWhen(value: string) {
   return new Date(value).toLocaleString('en-IN', {
@@ -19,7 +20,8 @@ function formatWhen(value: string) {
 }
 
 export function OneViewTutorsPage() {
-  const [tutors, setTutors] = useState<Profile[]>([])
+  const { refresh: refreshCounts } = useDashboardCounts()
+  const [tutors, setTutors] = useState<TutorListItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
@@ -27,6 +29,7 @@ export function OneViewTutorsPage() {
   const [sort, setSort] = useState('newest')
   const [contact, setContact] = useState('all')
   const [addTutorOpen, setAddTutorOpen] = useState(false)
+  const [editingTutor, setEditingTutor] = useState<TutorListItem | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -58,7 +61,7 @@ export function OneViewTutorsPage() {
       if (contact === 'with-phone' && !row.phone?.trim()) return false
       if (contact === 'without-phone' && row.phone?.trim()) return false
       if (!term) return true
-      const haystack = [row.full_name, row.email, row.phone].filter(Boolean).join(' ').toLowerCase()
+      const haystack = [row.full_name, row.internal_id, row.email, row.phone].filter(Boolean).join(' ').toLowerCase()
       return haystack.includes(term)
     })
 
@@ -80,8 +83,9 @@ export function OneViewTutorsPage() {
 
   const pagination = usePagination(filtered, [query, letter, sort, contact])
 
-  function handleTutorCreated(tutor: Profile) {
+  function handleTutorCreated(tutor: TutorListItem) {
     setTutors((rows) => [tutor, ...rows])
+    refreshCounts()
   }
 
   return (
@@ -100,7 +104,7 @@ export function OneViewTutorsPage() {
       <OneViewListToolbar
         searchValue={query}
         onSearchChange={setQuery}
-        searchPlaceholder="Search name, email, phone…"
+        searchPlaceholder="Search name, tutor ID, email, phone…"
         resultCount={filtered.length}
         resultLabel={filtered.length === 1 ? 'tutor' : 'tutors'}
         loading={loading}
@@ -154,21 +158,23 @@ export function OneViewTutorsPage() {
             <thead className="table-head">
               <tr>
                 <th className="px-5 py-3.5 font-semibold">Tutor</th>
+                <th className="px-5 py-3.5 font-semibold">Tutor ID</th>
                 <th className="px-5 py-3.5 font-semibold">Email</th>
                 <th className="px-5 py-3.5 font-semibold">Phone</th>
                 <th className="px-5 py-3.5 font-semibold">Joined</th>
+                <th className="px-5 py-3.5 text-center font-semibold">Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={4} className="px-5 py-16 text-center text-charcoal/45">
+                  <td colSpan={6} className="px-5 py-16 text-center text-charcoal/45">
                     <Loader2 className="mx-auto h-5 w-5 animate-spin text-crimson" />
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="px-5 py-16 text-center">
+                  <td colSpan={6} className="px-5 py-16 text-center">
                     <Users className="mx-auto h-8 w-8 text-charcoal/20" />
                     <p className="mt-3 font-medium text-charcoal/60">
                       {query || letter !== 'all' ? 'No tutors match your filters.' : 'No tutors on file yet.'}
@@ -186,9 +192,21 @@ export function OneViewTutorsPage() {
                         {row.full_name || 'Unnamed'}
                       </Link>
                     </td>
+                    <td className="px-5 py-4 font-medium text-charcoal/80">{row.internal_id || '—'}</td>
                     <td className="px-5 py-4 text-charcoal/70">{row.email}</td>
                     <td className="px-5 py-4 text-charcoal/70">{row.phone || '—'}</td>
                     <td className="whitespace-nowrap px-5 py-4 text-charcoal/60">{formatWhen(row.created_at)}</td>
+                    <td className="px-5 py-4 text-center">
+                      <button
+                        type="button"
+                        aria-label={`Edit ${row.full_name || row.email}`}
+                        title="Edit tutor"
+                        onClick={() => setEditingTutor(row)}
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-charcoal/10 text-charcoal/65 transition-colors hover:border-crimson/25 hover:bg-crimson/5 hover:text-crimson focus-visible:outline-crimson"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                    </td>
                   </tr>
                 ))
               )}
@@ -213,6 +231,17 @@ export function OneViewTutorsPage() {
         onClose={() => setAddTutorOpen(false)}
         onCreated={handleTutorCreated}
       />
+      {editingTutor ? (
+        <EditTutorFlyout
+          key={editingTutor.id}
+          tutor={editingTutor}
+          onClose={() => setEditingTutor(null)}
+          onSaved={(tutor) => {
+            setTutors((rows) => rows.map((row) => (row.id === tutor.id ? { ...row, ...tutor } : row)))
+            setEditingTutor(null)
+          }}
+        />
+      ) : null}
     </div>
   )
 }

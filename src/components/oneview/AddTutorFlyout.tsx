@@ -4,15 +4,16 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Eye, EyeOff, Loader2, Lock, Phone, Plus, Users, X } from 'lucide-react'
 import { StudentLoginEmailField } from '@/components/enrolment/StudentLoginEmailField'
 import { FormField, fieldClass } from '@/components/forms/FormField'
+import { InternalIdField } from '@/components/oneview/InternalIdField'
 import { useTutorEmailCheck } from '@/hooks/useTutorEmailCheck'
-import { createTutor } from '@/lib/tutors'
-import type { Profile } from '@/lib/database.types'
+import { createTutor, type TutorListItem } from '@/lib/tutors'
 
 const emptyForm = {
   full_name: '',
   email: '',
   phone: '',
   password: '',
+  internal_id: '',
 }
 
 export function AddTutorFlyout({
@@ -22,7 +23,7 @@ export function AddTutorFlyout({
 }: {
   open: boolean
   onClose: () => void
-  onCreated: (tutor: Profile) => void
+  onCreated: (tutor: TutorListItem) => void
 }) {
   const [form, setForm] = useState(emptyForm)
   const [saving, setSaving] = useState(false)
@@ -55,6 +56,10 @@ export function AddTutorFlyout({
     event.preventDefault()
 
     setError('')
+    if (!form.internal_id.trim()) {
+      setError('Enter the tutor ID.')
+      return
+    }
     if (form.password.length < 8) {
       setError('Password must be at least 8 characters.')
       return
@@ -126,6 +131,11 @@ export function AddTutorFlyout({
 
             <form onSubmit={(event) => void handleSubmit(event)} className="flex min-h-0 flex-1 flex-col">
               <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-5 py-5">
+                <InternalIdField
+                  label="Tutor ID"
+                  value={form.internal_id}
+                  onChange={(internal_id) => setForm((current) => ({ ...current, internal_id }))}
+                />
                 <FormField label="Full name" icon={Users}>
                   <input
                     required

@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronDown, GraduationCap, Loader2, Plus, UserRound } from 'lucide-react'
+import { Check, ChevronDown, Copy, GraduationCap, Loader2, Plus, Trash2, UserRound } from 'lucide-react'
+import { AccordionFocusOverlay } from '@/components/oneview/AccordionFocusOverlay'
 import { AddParentFlyout } from '@/components/oneview/AddParentFlyout'
 import { EnrolStudentFlyout } from '@/components/oneview/EnrolStudentFlyout'
 import { OneViewListToolbar } from '@/components/oneview/OneViewListToolbar'
 import { OneViewPageHeader } from '@/components/oneview/OneViewPageHeader'
 import { OneViewPagination } from '@/components/oneview/OneViewPagination'
+import { useDashboardCounts } from '@/hooks/useDashboardCounts'
 import { usePagination } from '@/hooks/usePagination'
-import { listParents } from '@/lib/parents'
+import { deleteParent, listParents } from '@/lib/parents'
 import { matchesLetterFilter, type LetterFilter } from '@/lib/oneview-filters'
 import type { ParentWithStudents, Student } from '@/lib/database.types'
 import { cn } from '@/lib/utils'
@@ -22,6 +24,32 @@ function formatWhen(value: string) {
 function locationLabel(student: Student) {
   const parts = [student.city, student.state].filter(Boolean)
   return parts.length ? parts.join(', ') : '—'
+}
+
+function CopyValueButton({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false)
+
+  async function copyValue() {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1500)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => void copyValue()}
+      aria-label={copied ? `${label} copied` : `Copy ${label}`}
+      title={copied ? 'Copied' : `Copy ${label}`}
+      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-charcoal/40 transition-colors hover:bg-crimson/[0.08] hover:text-crimson"
+    >
+      {copied ? <Check className="h-3.5 w-3.5 text-crimson" /> : <Copy className="h-3.5 w-3.5" />}
+    </button>
+  )
 }
 
 function parentHaystack(parent: ParentWithStudents) {
@@ -45,6 +73,7 @@ function parentHaystack(parent: ParentWithStudents) {
 }
 
 export function OneViewParentsPage() {
+  const { refresh: refreshCounts } = useDashboardCounts()
   const [parents, setParents] = useState<ParentWithStudents[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -52,9 +81,10 @@ export function OneViewParentsPage() {
   const [letter, setLetter] = useState<LetterFilter>('all')
   const [childrenFilter, setChildrenFilter] = useState('all')
   const [sort, setSort] = useState('newest')
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const [expandedId, setExpandedId] = useState<string | null>(null)
   const [enrolParent, setEnrolParent] = useState<ParentWithStudents | null>(null)
   const [addParentOpen, setAddParentOpen] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -108,13 +138,12 @@ export function OneViewParentsPage() {
   const pagination = usePagination(filtered, [query, letter, childrenFilter, sort])
 
   function toggleParent(id: string) {
-    setExpanded((current) => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
+    setExpandedId((current) => (current === id ? null : id))
   }
+
+  useEffect(() => {
+    setExpandedId(null)
+  }, [pagination.page, pagination.pageSize, query, letter, childrenFilter, sort])
 
   function handleEnrolled(parentId: string, student: Student) {
     setParents((rows) =>
@@ -122,11 +151,33 @@ export function OneViewParentsPage() {
         row.id === parentId ? { ...row, students: [student, ...row.students] } : row,
       ),
     )
-    setExpanded((current) => new Set(current).add(parentId))
+    setExpandedId(parentId)
+    refreshCounts()
   }
 
   function handleParentCreated(parent: ParentWithStudents) {
     setParents((rows) => [parent, ...rows])
+    refreshCounts()
+  }
+
+  async function handleDeleteParent(parent: ParentWithStudents) {
+    const label = parent.full_name || parent.email
+    if (!window.confirm(`Delete ${label}? This removes the parent login and account details. Payment records are kept.`)) {
+      return
+    }
+
+    setDeletingId(parent.id)
+    setError('')
+    try {
+      await deleteParent(parent.id)
+      setParents((rows) => rows.filter((row) => row.id !== parent.id))
+      setExpandedId((current) => (current === parent.id ? null : current))
+      refreshCounts()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to delete this parent.')
+    } finally {
+      setDeletingId(null)
+    }
   }
 
   return (
@@ -209,13 +260,16 @@ export function OneViewParentsPage() {
       ) : (
         <div className="space-y-3">
           {pagination.paginatedItems.map((parent) => {
-            const isOpen = expanded.has(parent.id)
+            const isOpen = expandedId === parent.id
             const childCount = parent.students.length
 
             return (
               <section
                 key={parent.id}
-                className="overflow-hidden rounded-2xl border border-charcoal/[0.06] bg-white"
+                className={cn(
+                  'overflow-hidden rounded-2xl border border-charcoal/[0.06] bg-white',
+                  isOpen && 'relative z-[61] shadow-[0_24px_60px_-28px_rgba(45,45,45,0.55)]',
+                )}
               >
                 <div className="flex w-full items-start gap-3 px-4 py-4 sm:items-center sm:gap-4 sm:px-5">
                   <button
@@ -231,40 +285,79 @@ export function OneViewParentsPage() {
                     <ChevronDown className="h-4 w-4" />
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => toggleParent(parent.id)}
-                    className="min-w-0 flex-1 text-left transition-colors hover:opacity-90"
-                  >
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0">
-                        <p className="truncate font-semibold text-charcoal">{parent.full_name || 'Unnamed'}</p>
-                        <p className="mt-0.5 truncate text-sm text-charcoal/50">{parent.email}</p>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                        {parent.phone ? (
-                          <span className="rounded-full bg-charcoal/[0.05] px-2.5 py-1 text-xs font-medium text-charcoal/60">
-                            {parent.phone}
+                        <button
+                          type="button"
+                          onClick={() => toggleParent(parent.id)}
+                          className="block max-w-full truncate text-left font-semibold text-charcoal transition-colors hover:opacity-90"
+                        >
+                          {parent.full_name || 'Unnamed'}
+                        </button>
+                        <div className="mt-0.5 flex min-w-0 flex-wrap items-center text-sm text-charcoal/50">
+                          <span className="inline-flex min-w-0 items-center gap-1">
+                            <span className="truncate">{parent.email}</span>
+                            <CopyValueButton value={parent.email} label="email" />
                           </span>
-                        ) : null}
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-crimson/[0.08] px-2.5 py-1 text-xs font-bold text-crimson">
-                          <GraduationCap className="h-3.5 w-3.5" />
-                          {childCount} {childCount === 1 ? 'child' : 'children'}
-                        </span>
-                        <span className="text-xs text-charcoal/40">Joined {formatWhen(parent.created_at)}</span>
+                          {parent.phone ? (
+                            <>
+                              <span className="mx-1.5 font-bold text-crimson" aria-hidden="true">
+                                •
+                              </span>
+                              <span className="inline-flex min-w-0 items-center gap-1">
+                                <span className="truncate">{parent.phone}</span>
+                                <CopyValueButton value={parent.phone} label="phone number" />
+                              </span>
+                            </>
+                          ) : null}
+                          <span className="mx-1.5 font-bold text-crimson" aria-hidden="true">
+                            •
+                          </span>
+                          <span className="whitespace-nowrap">Joined {formatWhen(parent.created_at)}</span>
+                        </div>
                       </div>
-                    </div>
-                  </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setEnrolParent(parent)}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-crimson/20 bg-crimson/[0.06] px-3 py-2 text-xs font-semibold text-crimson transition-colors hover:bg-crimson hover:text-white sm:px-4 sm:text-sm"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Enrol
-                  </button>
+                      {childCount > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => toggleParent(parent.id)}
+                          className="flex flex-wrap items-center gap-2 text-left sm:justify-end"
+                        >
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-crimson/[0.08] px-2.5 py-1 text-xs font-bold text-crimson">
+                            <GraduationCap className="h-3.5 w-3.5" />
+                            {childCount} {childCount === 1 ? 'child' : 'children'}
+                          </span>
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    {childCount === 0 ? (
+                      <button
+                        type="button"
+                        disabled={deletingId === parent.id}
+                        onClick={() => void handleDeleteParent(parent)}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-charcoal/10 text-charcoal/45 transition-colors hover:border-crimson/20 hover:bg-crimson/[0.06] hover:text-crimson disabled:opacity-40"
+                        aria-label={`Delete ${parent.full_name || parent.email}`}
+                      >
+                        {deletingId === parent.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-4 w-4" />
+                        )}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => setEnrolParent(parent)}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-crimson/20 bg-crimson/[0.06] px-3 py-2 text-xs font-semibold text-crimson transition-colors hover:bg-crimson hover:text-white sm:px-4 sm:text-sm"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Enrol
+                    </button>
+                  </div>
                 </div>
 
                 {isOpen ? (
@@ -277,6 +370,7 @@ export function OneViewParentsPage() {
                           <thead className="table-head">
                             <tr>
                               <th className="px-5 py-3 font-semibold">Student</th>
+                              <th className="px-5 py-3 font-semibold">Student ID</th>
                               <th className="px-5 py-3 font-semibold">Grade / Board</th>
                               <th className="px-5 py-3 font-semibold">School</th>
                               <th className="px-5 py-3 font-semibold">Location</th>
@@ -291,6 +385,7 @@ export function OneViewParentsPage() {
                                   <p className="font-semibold text-charcoal">{student.full_name}</p>
                                   <p className="mt-0.5 text-charcoal/50">{student.email || 'No login email'}</p>
                                 </td>
+                                <td className="px-5 py-3.5 font-medium text-charcoal/80">{student.internal_id || '—'}</td>
                                 <td className="px-5 py-3.5">
                                   <p className="font-medium">{student.grade || '—'}</p>
                                   <p className="mt-0.5 text-charcoal/50">{student.board || '—'}</p>
@@ -335,6 +430,12 @@ export function OneViewParentsPage() {
           onPageSizeChange={pagination.setPageSize}
         />
       ) : null}
+
+      <AccordionFocusOverlay
+        open={Boolean(expandedId) && !enrolParent && !addParentOpen}
+        onClose={() => setExpandedId(null)}
+        label="Close parent details"
+      />
 
       <EnrolStudentFlyout
         parent={enrolParent}

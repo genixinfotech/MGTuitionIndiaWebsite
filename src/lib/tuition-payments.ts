@@ -24,6 +24,11 @@ function asPerson(value: PaymentRow['student']): TuitionPaymentPerson | null {
   return Array.isArray(value) ? (value[0] ?? null) : value
 }
 
+function storedPerson(name?: string, email?: string): TuitionPaymentPerson | null {
+  if (!name && !email) return null
+  return { full_name: name || null, email: email || null }
+}
+
 function normalizePayment(row: PaymentRow): TuitionPaymentWithPeople {
   const subjects = Array.isArray(row.subjects)
     ? row.subjects.map((item) => (typeof item === 'string' ? item : String(item)))
@@ -32,8 +37,8 @@ function normalizePayment(row: PaymentRow): TuitionPaymentWithPeople {
     ...row,
     subjects,
     coverage: Array.isArray(row.coverage) ? row.coverage : [],
-    student: asPerson(row.student),
-    parent: asPerson(row.parent),
+    student: asPerson(row.student) ?? storedPerson(row.student_full_name, row.student_email),
+    parent: asPerson(row.parent) ?? storedPerson(row.parent_full_name, row.parent_email),
   }
 }
 

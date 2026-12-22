@@ -38,6 +38,7 @@ const studentFields = `
   board,
   grade,
   notes,
+  internal_id,
   created_at
 `
 
@@ -120,6 +121,30 @@ export async function createParent(input: CreateParentInput) {
 export type ParentEmailCheckResult = {
   available: boolean
   message?: string
+}
+
+export async function deleteParent(parentId: string) {
+  const {
+    data: { session },
+  } = await getSupabase().auth.getSession()
+
+  if (!session?.access_token) {
+    throw new Error('Please sign in again to delete a parent.')
+  }
+
+  const response = await fetch(`/api/parents/${parentId}`, {
+    method: 'DELETE',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${session.access_token}`,
+    },
+  })
+
+  const payload = (await response.json().catch(() => ({}))) as { error?: string; ok?: boolean }
+
+  if (!response.ok || !payload.ok) {
+    throw new Error(payload.error || 'Unable to delete this parent.')
+  }
 }
 
 export async function checkParentEmail(email: string) {

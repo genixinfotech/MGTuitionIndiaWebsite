@@ -15,7 +15,7 @@ export function OneViewLayout() {
   }
 
   return (
-    <OneViewShell>
+    <OneViewShell key={`${user?.id}:${role}`}>
       <Outlet />
     </OneViewShell>
   )

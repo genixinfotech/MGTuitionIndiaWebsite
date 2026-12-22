@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { BookOpen, Building2, Eye, EyeOff, GraduationCap, Lock, MapPin, MapPinned, UserRound } from 'lucide-react'
 import { StudentLoginEmailField } from '@/components/enrolment/StudentLoginEmailField'
 import { FormField, fieldClass } from '@/components/forms/FormField'
@@ -28,21 +29,8 @@ export function StudentEnrolFormFields({
   error: string
   syllabi?: string[]
 }) {
-  const syllabusOptions = syllabi?.length ? syllabi : [...enrolmentSyllabi]
-  const { grades: gradesForSyllabus, loading: gradesLoading } = useGradesForSyllabus(form.board)
-  const gradeOptions = gradesForSyllabus.length > 0 ? gradesForSyllabus : [...enrolmentGrades]
-
   return (
-    <>
-      <FormField label="Student name" icon={UserRound}>
-        <input
-          required
-          className={fieldClass(true)}
-          placeholder="Full name"
-          value={form.full_name}
-          onChange={(event) => onChange({ full_name: event.target.value })}
-        />
-      </FormField>
+    <StudentDetailsFields form={form} onChange={onChange} syllabi={syllabi} error={error}>
       <StudentLoginEmailField
         value={form.email}
         onChange={(email) => onChange({ email })}
@@ -72,6 +60,41 @@ export function StudentEnrolFormFields({
           {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </button>
       </FormField>
+    </StudentDetailsFields>
+  )
+}
+
+type StudentFields = Omit<EnrolmentForm, 'email' | 'password'>
+
+export function StudentDetailsFields({
+  form,
+  onChange,
+  syllabi,
+  error,
+  children,
+}: {
+  form: StudentFields
+  onChange: (patch: Partial<StudentFields>) => void
+  syllabi?: string[]
+  error?: string
+  children?: ReactNode
+}) {
+  const syllabusOptions = syllabi?.length ? syllabi : [...enrolmentSyllabi]
+  const { grades: gradesForSyllabus, loading: gradesLoading } = useGradesForSyllabus(form.board)
+  const gradeOptions = gradesForSyllabus.length > 0 ? gradesForSyllabus : [...enrolmentGrades]
+
+  return (
+    <>
+      <FormField label="Student name" icon={UserRound}>
+        <input
+          required
+          className={fieldClass(true)}
+          placeholder="Full name"
+          value={form.full_name}
+          onChange={(event) => onChange({ full_name: event.target.value })}
+        />
+      </FormField>
+      {children}
       <FormField label="School name" icon={Building2}>
         <input
           required
@@ -98,6 +121,7 @@ export function StudentEnrolFormFields({
           onChange={(event) => onChange({ state: event.target.value })}
         >
           <option value="">Select state</option>
+          {form.state && !locationOptions.includes(form.state) ? <option>{form.state}</option> : null}
           {locationOptions.map((state) => (
             <option key={state} value={state}>
               {state}
@@ -113,6 +137,7 @@ export function StudentEnrolFormFields({
           onChange={(event) => onChange({ board: event.target.value, grade: '' })}
         >
           <option value="">Select syllabus</option>
+          {form.board && !syllabusOptions.includes(form.board) ? <option>{form.board}</option> : null}
           {syllabusOptions.map((syllabus) => (
             <option key={syllabus} value={syllabus}>
               {syllabus}
@@ -129,6 +154,7 @@ export function StudentEnrolFormFields({
           disabled={!form.board || gradesLoading}
         >
           <option value="">{form.board ? 'Select class' : 'Select syllabus first'}</option>
+          {form.grade && !gradeOptions.includes(form.grade) ? <option>{form.grade}</option> : null}
           {gradeOptions.map((grade) => (
             <option key={grade} value={grade}>
               {grade}

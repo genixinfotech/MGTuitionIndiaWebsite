@@ -4,6 +4,7 @@ import { CreateUserFlyout } from '@/components/oneview/CreateUserFlyout'
 import { OneViewListToolbar } from '@/components/oneview/OneViewListToolbar'
 import { OneViewPageHeader } from '@/components/oneview/OneViewPageHeader'
 import { OneViewPagination } from '@/components/oneview/OneViewPagination'
+import { useDashboardCounts } from '@/hooks/useDashboardCounts'
 import { usePagination } from '@/hooks/usePagination'
 import { matchesLetterFilter, type LetterFilter } from '@/lib/oneview-filters'
 import { catalogRoleLabel, listUserRoles, type UserRole } from '@/lib/user-roles'
@@ -24,6 +25,7 @@ const fallbackRoleFilterOptions = [
 ]
 
 export function OneViewUsersPage() {
+  const { refresh: refreshCounts } = useDashboardCounts()
   const [users, setUsers] = useState<PortalUser[]>([])
   const [roles, setRoles] = useState<UserRole[]>([])
   const [loading, setLoading] = useState(true)
@@ -104,6 +106,7 @@ export function OneViewUsersPage() {
 
   function handleUserCreated(user: PortalUser) {
     setUsers((rows) => [user, ...rows])
+    if (user.role === 'parent' || user.role === 'tutor') refreshCounts()
   }
 
   return (
@@ -118,14 +121,6 @@ export function OneViewUsersPage() {
           Create user
         </button>
       </OneViewPageHeader>
-
-      <div className="rounded-2xl border border-charcoal/[0.06] bg-white px-6 py-5 md:px-8">
-        <p className="max-w-3xl text-sm leading-relaxed text-charcoal/55">
-          Provision platform logins for internal team members, tutors, and parents. Team roles are stored
-          in <span className="font-medium text-charcoal">system_users</span>. Tutors and parents keep
-          their own tables. Students are enrolled from Parents.
-        </p>
-      </div>
 
       <OneViewListToolbar
         searchValue={query}

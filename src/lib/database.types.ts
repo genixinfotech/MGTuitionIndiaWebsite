@@ -44,6 +44,7 @@ export type Student = {
   board: string | null
   grade: string | null
   notes: string | null
+  internal_id: string | null
   created_at: string
 }
 
@@ -101,10 +102,12 @@ export type AdmissionStatus = 'unpaid' | 'paid'
 
 export type Admission = {
   id: number
-  student_id: number
-  parent_id: string
+  student_id: number | null
+  parent_id: string | null
   parent_full_name?: string
   parent_email?: string
+  student_full_name?: string
+  student_email?: string
   amount: number
   status: AdmissionStatus
   subjects: string[]
@@ -129,10 +132,12 @@ export type TuitionPaymentStatus = 'pending' | 'paid' | 'failed' | 'cancelled'
 
 export type TuitionPayment = {
   id: number
-  student_id: number
-  parent_id: string
+  student_id: number | null
+  parent_id: string | null
   parent_full_name?: string
   parent_email?: string
+  student_full_name?: string
+  student_email?: string
   provider: TuitionPaymentProvider
   status: TuitionPaymentStatus
   amount: number
@@ -173,9 +178,9 @@ export type WebAssessmentRequest = {
   grade: string
   subject: string
   status: AssessmentStatus
-  assigned_expert_id: string | null
-  assigned_expert_full_name?: string
-  assigned_expert_email?: string
+  student_counsellor_id: string | null
+  student_counsellor_full_name?: string
+  student_counsellor_email?: string
   notes: string | null
   referral: string | null
   created_at: string
@@ -198,6 +203,7 @@ export type Tutor = {
   id: string
   full_name?: string
   email?: string
+  internal_id?: string | null
   timezone: string
   created_at: string
   updated_at: string
@@ -488,9 +494,11 @@ export type Database = {
         Insert: {
           id: string
           timezone?: string
+          internal_id?: string | null
         }
         Update: {
           timezone?: string
+          internal_id?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -767,6 +775,7 @@ export type Database = {
           board?: string | null
           grade?: string | null
           notes?: string | null
+          internal_id?: string | null
         }
         Update: {
           full_name?: string
@@ -778,6 +787,7 @@ export type Database = {
           board?: string | null
           grade?: string | null
           notes?: string | null
+          internal_id?: string | null
         }
         Relationships: []
       }
@@ -819,13 +829,13 @@ export type Database = {
           grade: string
           subject: string
           status?: AssessmentStatus
-          assigned_expert_id?: string | null
+          student_counsellor_id?: string | null
           notes?: string | null
           referral?: string | null
         }
         Update: {
           status?: AssessmentStatus
-          assigned_expert_id?: string | null
+          student_counsellor_id?: string | null
           notes?: string | null
           referral?: string | null
         }

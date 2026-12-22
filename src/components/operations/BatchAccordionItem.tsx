@@ -8,7 +8,6 @@ type BatchAccordionItemProps = {
   batch: {
     id: number
     name: string
-    hero_full_name: string
     subject: string
     syllabus: string
     grade: string
@@ -34,6 +33,7 @@ type BatchAccordionItemProps = {
   assigning: boolean
   removingId: number | null
   canManage?: boolean
+  focused?: boolean
 }
 
 export function BatchAccordionItem({
@@ -50,6 +50,7 @@ export function BatchAccordionItem({
   assigning,
   removingId,
   canManage = true,
+  focused = false,
 }: BatchAccordionItemProps) {
   const atCapacity = students.length >= batch.max_students
   const schedule = formatBatchSchedule({
@@ -60,7 +61,12 @@ export function BatchAccordionItem({
   })
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-charcoal/[0.06] bg-white">
+    <section
+      className={cn(
+        'overflow-hidden rounded-2xl border border-charcoal/[0.06] bg-white',
+        focused && 'relative z-[61] shadow-[0_24px_60px_-28px_rgba(45,45,45,0.55)]',
+      )}
+    >
       <button
         type="button"
         aria-expanded={isOpen}
@@ -135,7 +141,7 @@ export function BatchAccordionItem({
                 <span className="font-medium text-charcoal/70">{batch.counsellorLabel}</span>
               </p>
               <p className="mt-1 text-xs text-charcoal/45">
-                Capacity: {batch.min_students}–{batch.max_students} students · Hero: {batch.hero_full_name}
+                Capacity: {batch.min_students}–{batch.max_students} students
               </p>
             </div>
 
